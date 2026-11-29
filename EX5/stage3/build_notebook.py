@@ -12,7 +12,7 @@ MIGRATION_GLOB = "*_inventory_stage3_order_snapshot.sql"
 
 INTRO = """# Inventory Agent Exercise · Stage 3
 
-Run in a Python 3.12 Colab runtime. Grant notebook access to five Colab Secrets: `OPENAI_API_KEY`, `OPENAI_MODEL`, `SUPABASE_URL`, `SUPABASE_KEY`, and `SUPABASE_DB_URI`. Set a tool-calling model available to your account and use the service-role key for your selected Supabase project. Use its **session pooler** URI on port **5432**, with SSL and a URL-encoded password. Keep all secret values in Colab Secrets.
+Run in a Python 3.12 or 3.13 Colab runtime. Grant notebook access to five Colab Secrets: `OPENAI_API_KEY`, `OPENAI_MODEL`, `SUPABASE_URL`, `SUPABASE_KEY`, and `SUPABASE_DB_URI`. Set a tool-calling model available to your account and use the service-role key for your selected Supabase project. Use its **session pooler** URI on port **5432**, with SSL and a URL-encoded password. Keep all secret values in Colab Secrets.
 
 The initialization cell makes one small OpenAI tool-call preflight request and verifies the database schemas. Re-run initialization after a runtime restart. For a new scenario, reset the demo and save the printed thread ID. For an existing conversation, skip reset and paste that saved ID into the restore cell. Reset gives the demo a new run UUID and leaves earlier conversation history readable. Tools bound to an earlier run cannot operate on the new run. Use a single notebook session per active demo run.
 
@@ -21,8 +21,8 @@ The example cells carry explicit per-turn analysis or replenishment settings. Th
 
 SETUP = """import sys
 
-if sys.version_info[:2] != (3, 12):
-    raise RuntimeError("Choose a Python 3.12 Colab runtime.")
+if sys.version_info[:2] not in {(3, 12), (3, 13)}:
+    raise RuntimeError(f"Python {sys.version.split()[0]} detected. Choose a Python 3.12 or 3.13 Colab runtime.")
 %pip install -q langgraph==1.2.1 langgraph-prebuilt==1.1.3 langchain-core==1.4.0 langchain-openai==1.1.12 openai==2.54.0 langgraph-checkpoint==4.3.0 langgraph-checkpoint-postgres==3.2.1 supabase==2.27.2 pydantic==2.14.4 'psycopg[binary]==3.3.3' psycopg-pool==3.3.3 orjson==3.13.0
 """
 
@@ -115,7 +115,7 @@ def build():
     cells.append(markdown(f"## Verification\n\n{VERIFICATION}"))
     return {
         "nbformat": 4, "nbformat_minor": 4, "cells": cells,
-        "metadata": {"kernelspec": {"display_name": "Python 3.12", "language": "python", "name": "python3"},
+        "metadata": {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
                      "colab": {"provenance": []}},
     }
 
