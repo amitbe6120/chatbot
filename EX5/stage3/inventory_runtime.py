@@ -2,7 +2,9 @@ from importlib.metadata import version
 from urllib.parse import urlsplit
 
 import psycopg
+from httpx import HTTPError
 from langgraph.checkpoint.postgres import PostgresSaver
+from postgrest.exceptions import APIError as PostgrestAPIError
 from psycopg.conninfo import conninfo_to_dict
 from psycopg.rows import dict_row
 from supabase import ClientOptions, create_client
@@ -63,6 +65,25 @@ def prepare_checkpointer(connection):
     return PostgresSaver(connection)
 
 
+def verify_inventory_rpc(client, run_id):
+    try:
+        InventoryService(client, run_id).list_inventory()
+    except PostgrestAPIError as exc:
+        if exc.code == "PGRST202":
+            hint = "The Data API could not find inventory_snapshot. Check the selected project's RPC and schema cache."
+        elif exc.code == "22023":
+            hint = "The Data API rejected the current run. Retry once if the demo was just reset."
+        else:
+            hint = "Check that SUPABASE_KEY is an active secret or legacy service_role key from the SUPABASE_URL project."
+        raise RuntimeError(f"Supabase inventory RPC rejected the request. {hint}") from None
+    except HTTPError:
+        raise RuntimeError("Could not reach the Supabase Data API. Check SUPABASE_URL and connectivity.") from None
+    except RuntimeError:
+        raise RuntimeError("Supabase inventory RPC did not return the stage 3 snapshot fields.") from None
+    except Exception:
+        raise RuntimeError("Could not read the inventory snapshot returned by the Supabase Data API.") from None
+
+
 class InventoryGraphSession:
     """Keep the session-pooler connection open for graph access and notebook controls."""
 
@@ -75,7 +96,9 @@ class InventoryGraphSession:
     @classmethod
     def from_colab(cls):
         url = colab_secret("SUPABASE_URL")
-        key = colab_secret("SUPABASE_KEY")
+        key = colab_secret("SUPABASE_KEY").strip()
+        if key.startswith("sb_publishable_"):
+            raise RuntimeError("SUPABASE_KEY is a publishable key. Set it to the project's secret or legacy service_role key.")
         uri = colab_secret("SUPABASE_DB_URI")
         sslmode = session_pooler_settings(url, uri)
         model = configured_model(colab_secret("OPENAI_API_KEY"), colab_secret("OPENAI_MODEL"))
@@ -88,14 +111,22 @@ class InventoryGraphSession:
             raise RuntimeError("Could not connect to the configured Supabase session pooler") from None
         try:
             connection.execute("set statement_timeout = '30s'")
-            client = create_client(url, key, options=ClientOptions(postgrest_client_timeout=20))
+            try:
+                client = create_client(url, key, options=ClientOptions(postgrest_client_timeout=20))
+            except Exception:
+                raise RuntimeError("Could not initialize the Supabase client. Check SUPABASE_URL and SUPABASE_KEY.") from None
             session = cls(client, model, connection)
             current = connection.execute("select run_id from inventory.demo_state").fetchone()
-            InventoryService(client, current["run_id"]).list_inventory()
+            if current is None:
+                raise RuntimeError("The PostgreSQL connection opened, but inventory.demo_state has no current run.")
+            verify_inventory_rpc(client, current["run_id"])
             return session
-        except Exception:
+        except psycopg.Error:
             connection.close()
-            raise RuntimeError("Could not verify the service-role RPC or pre-applied checkpoint migrations 0–9; check the project and stage 3 migration") from None
+            raise RuntimeError("The PostgreSQL connection opened, but querying inventory.demo_state or setting its timeout failed.") from None
+        except RuntimeError:
+            connection.close()
+            raise
 
     def service(self, thread_id):
         return InventoryService(self.client, thread_run_id(thread_id))

@@ -174,6 +174,22 @@ def test_graph(nb, saver):
     print("Inline graph passed: 13 tools, visible trace, stable key, order gating, uncertain write, safe preflight diagnostics")
 
 
+def test_supabase_preflight(nb):
+    run = "00000000-0000-4000-8000-000000000001"
+    nb.verify_inventory_rpc(FakeSupabase(run), run)
+    for code, expected in (("42501", "SUPABASE_KEY"), ("PGRST202", "schema cache")):
+        def reject(*args):
+            raise nb.PostgrestAPIError({"code": code, "message": "private response"})
+
+        try:
+            nb.verify_inventory_rpc(SimpleNamespace(rpc=reject), run)
+        except RuntimeError as exc:
+            assert expected in str(exc) and "private response" not in str(exc)
+        else:
+            raise AssertionError("Preflight accepted a rejected RPC")
+    print("Supabase preflight passed: successful snapshot and safe role/schema diagnostics")
+
+
 def test_database(nb):
     dsn = os.environ.get("TEST_DATABASE_URL")
     if not dsn:
@@ -251,6 +267,7 @@ if __name__ == "__main__":
 
         notebook = load_inline()
         test_graph(notebook, InMemorySaver())
+        test_supabase_preflight(notebook)
         test_database(notebook)
     else:
         with TemporaryDirectory(prefix="inventory-stage3-inline-") as workdir:
