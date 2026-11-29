@@ -75,13 +75,24 @@ def verify_inventory_rpc(client, run_id):
             hint = "The Data API rejected the current run. Retry once if the demo was just reset."
         else:
             hint = "Check that SUPABASE_KEY is an active secret or legacy service_role key from the SUPABASE_URL project."
-        raise RuntimeError(f"Supabase inventory RPC rejected the request. {hint}") from None
+        safe_codes = {"401", "403", "42501", "22023", "PGRST202", "PGRST301", "PGRST302", "PGRST303"}
+        detail = f" ({exc.code})" if exc.code in safe_codes else ""
+        raise RuntimeError(f"Supabase inventory RPC rejected the request{detail}. {hint}") from None
     except HTTPError:
         raise RuntimeError("Could not reach the Supabase Data API. Check SUPABASE_URL and connectivity.") from None
     except RuntimeError:
         raise RuntimeError("Supabase inventory RPC did not return the stage 3 snapshot fields.") from None
     except Exception:
         raise RuntimeError("Could not read the inventory snapshot returned by the Supabase Data API.") from None
+
+
+def create_inventory_client(url, key):
+    client = create_client(url, key, options=ClientOptions(postgrest_client_timeout=20))
+    if key.startswith("sb_secret_"):
+        # This SDK also puts the key in Authorization. Secret keys are opaque
+        # API keys, so send them to the Data API only in the apikey header.
+        client.postgrest.session.headers.pop("Authorization", None)
+    return client
 
 
 class InventoryGraphSession:
@@ -112,7 +123,7 @@ class InventoryGraphSession:
         try:
             connection.execute("set statement_timeout = '30s'")
             try:
-                client = create_client(url, key, options=ClientOptions(postgrest_client_timeout=20))
+                client = create_inventory_client(url, key)
             except Exception:
                 raise RuntimeError("Could not initialize the Supabase client. Check SUPABASE_URL and SUPABASE_KEY.") from None
             session = cls(client, model, connection)

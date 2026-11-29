@@ -176,6 +176,12 @@ def test_graph(nb, saver):
 
 def test_supabase_preflight(nb):
     run = "00000000-0000-4000-8000-000000000001"
+    for key, expects_bearer in (("sb_secret_test_placeholder", False), ("legacy-test-placeholder", True)):
+        client = nb.create_inventory_client("https://example.invalid", key)
+        with client.postgrest.session as http:
+            request = http.build_request("POST", "/rpc/inventory_snapshot")
+            assert request.headers["apikey"] == key
+            assert ("authorization" in request.headers) == expects_bearer
     nb.verify_inventory_rpc(FakeSupabase(run), run)
     for code, expected in (("42501", "SUPABASE_KEY"), ("PGRST202", "schema cache")):
         def reject(*args):
