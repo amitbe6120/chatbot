@@ -153,7 +153,25 @@ def test_graph(nb, saver):
         assert "preflight failed" in str(exc)
     else:
         raise AssertionError("Preflight accepted a model response without a tool call")
-    print("Inline graph passed: 13 tools, visible trace, stable key, order gating, uncertain write, forced-tool preflight")
+    import httpx
+    from openai import APIStatusError
+
+    for status, code, expected in (
+        (401, "invalid_api_key", "rejected authentication"),
+        (429, "insufficient_quota", "quota exhausted"),
+        (429, "rate_limit_exceeded", "rate limit reached"),
+    ):
+        def reject(_):
+            response = httpx.Response(status, request=httpx.Request("POST", "https://example.invalid"))
+            raise APIStatusError("sensitive provider text", response=response, body={"code": code})
+
+        try:
+            nb.validate_model(ScriptedModel([reject], ["check_inventory_access"]))
+        except RuntimeError as exc:
+            assert expected in str(exc) and "sensitive provider text" not in str(exc)
+        else:
+            raise AssertionError("Preflight accepted a rejected API request")
+    print("Inline graph passed: 13 tools, visible trace, stable key, order gating, uncertain write, safe preflight diagnostics")
 
 
 def test_database(nb):

@@ -7,6 +7,7 @@ from langchain_core.tools import StructuredTool
 from langchain_openai import ChatOpenAI
 from langgraph.graph import END, START, MessagesState, StateGraph
 from langgraph.prebuilt import ToolNode, tools_condition
+from openai import APIConnectionError, APIStatusError, APITimeoutError
 from postgrest.exceptions import APIError
 
 # BEGIN LOCAL IMPORTS
@@ -73,15 +74,32 @@ def check_inventory_access():
 def validate_model(model):
     probe = StructuredTool.from_function(check_inventory_access)
     try:
-        result = model.bind_tools([probe], tool_choice=probe.name).invoke([
-            HumanMessage(content=f"Call {probe.name} now.")
+        result = model.bind_tools([probe]).invoke([
+            HumanMessage(content=f"Call the {probe.name} function with no arguments. Respond with the tool call only.")
         ])
-        if not any(call["name"] == probe.name and call["args"] == {} for call in result.tool_calls):
-            raise RuntimeError("No valid tool call returned")
+    except APITimeoutError:
+        raise RuntimeError("OPENAI_MODEL preflight failed: OpenAI request timed out.") from None
+    except APIConnectionError:
+        raise RuntimeError("OPENAI_MODEL preflight failed: could not reach the OpenAI API.") from None
+    except APIStatusError as exc:
+        status = exc.status_code
+        hints = {
+            400: "OpenAI rejected the tool request. Check that OPENAI_MODEL supports function calling.",
+            401: "OpenAI rejected authentication. Check the OPENAI_API_KEY Colab Secret.",
+            403: "Access denied. Check model access and permissions for the API key's project.",
+            404: "Model or endpoint unavailable. Check the exact OPENAI_MODEL and the API key's project access.",
+            429: ("API quota exhausted. Check API billing and credits for the key's project."
+                  if exc.code == "insufficient_quota" else
+                  "OpenAI rate limit reached. Wait briefly and check the project's API limits."),
+        }
+        hint = hints.get(status, "Check OpenAI API availability and retry.")
+        raise RuntimeError(f"OPENAI_MODEL preflight failed (HTTP {status}): {hint}") from None
     except Exception:
+        raise RuntimeError("OPENAI_MODEL preflight failed before returning a response. Check the installed clients and runtime.") from None
+    if not any(call["name"] == probe.name and call["args"] == {} for call in result.tool_calls):
         raise RuntimeError(
-            "OPENAI_MODEL preflight failed. Check API key, model access, quota, and tool-calling support."
-        ) from None
+            "OPENAI_MODEL preflight failed: OpenAI responded, but the model did not return the requested function call."
+        )
 
 
 def configured_model(api_key, model_id):
