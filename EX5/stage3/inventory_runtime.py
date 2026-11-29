@@ -69,15 +69,27 @@ def verify_inventory_rpc(client, run_id):
     try:
         InventoryService(client, run_id).list_inventory()
     except PostgrestAPIError as exc:
-        if exc.code == "PGRST202":
+        # The SDK uses an integer HTTP status when the gateway response does
+        # not match the structured PostgREST error schema.
+        code = str(exc.code)
+        if code == "PGRST202":
             hint = "The Data API could not find inventory_snapshot. Check the selected project's RPC and schema cache."
-        elif exc.code == "22023":
+        elif code == "22023":
             hint = "The Data API rejected the current run. Retry once if the demo was just reset."
-        else:
+        elif code in {"401", "403", "42501", "PGRST301", "PGRST302", "PGRST303"}:
             hint = "Check that SUPABASE_KEY is an active secret or legacy service_role key from the SUPABASE_URL project."
-        safe_codes = {"401", "403", "42501", "22023", "PGRST202", "PGRST301", "PGRST302", "PGRST303"}
-        detail = f" ({exc.code})" if exc.code in safe_codes else ""
-        raise RuntimeError(f"Supabase inventory RPC rejected the request{detail}. {hint}") from None
+        elif code.isascii() and code.isdecimal() and len(code) == 3 and code.startswith("2"):
+            hint = "The Data API responded successfully but the client could not decode its response."
+        elif code == "404":
+            hint = "The Data API endpoint or RPC was not found. Check the project URL and Data API configuration."
+        else:
+            hint = "Check the Supabase Data API logs for the inventory_snapshot request."
+        safe_codes = {"42501", "22023", "PGRST202", "PGRST301", "PGRST302", "PGRST303"}
+        if len(code) == 3 and code.isascii() and code.isdecimal() and 100 <= int(code) <= 599:
+            detail = f" (HTTP {code})"
+        else:
+            detail = f" ({code})" if code in safe_codes else ""
+        raise RuntimeError(f"Supabase inventory RPC preflight failed{detail}. {hint}") from None
     except HTTPError:
         raise RuntimeError("Could not reach the Supabase Data API. Check SUPABASE_URL and connectivity.") from None
     except RuntimeError:
@@ -112,7 +124,6 @@ class InventoryGraphSession:
             raise RuntimeError("SUPABASE_KEY is a publishable key. Set it to the project's secret or legacy service_role key.")
         uri = colab_secret("SUPABASE_DB_URI")
         sslmode = session_pooler_settings(url, uri)
-        model = configured_model(colab_secret("OPENAI_API_KEY"), colab_secret("OPENAI_MODEL"))
         try:
             connection = psycopg.connect(
                 uri, sslmode=sslmode, connect_timeout=10, row_factory=dict_row,
@@ -126,11 +137,12 @@ class InventoryGraphSession:
                 client = create_inventory_client(url, key)
             except Exception:
                 raise RuntimeError("Could not initialize the Supabase client. Check SUPABASE_URL and SUPABASE_KEY.") from None
-            session = cls(client, model, connection)
+            session = cls(client, None, connection)
             current = connection.execute("select run_id from inventory.demo_state").fetchone()
             if current is None:
                 raise RuntimeError("The PostgreSQL connection opened, but inventory.demo_state has no current run.")
             verify_inventory_rpc(client, current["run_id"])
+            session.model = configured_model(colab_secret("OPENAI_API_KEY"), colab_secret("OPENAI_MODEL"))
             return session
         except psycopg.Error:
             connection.close()

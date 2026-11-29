@@ -183,7 +183,10 @@ def test_supabase_preflight(nb):
             assert request.headers["apikey"] == key
             assert ("authorization" in request.headers) == expects_bearer
     nb.verify_inventory_rpc(FakeSupabase(run), run)
-    for code, expected in (("42501", "SUPABASE_KEY"), ("PGRST202", "schema cache")):
+    for code, expected in (
+        ("42501", "SUPABASE_KEY"), ("PGRST202", "schema cache"),
+        (401, "HTTP 401"), (404, "HTTP 404"), (200, "could not decode"),
+    ):
         def reject(*args):
             raise nb.PostgrestAPIError({"code": code, "message": "private response"})
 
