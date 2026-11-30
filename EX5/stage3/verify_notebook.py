@@ -90,7 +90,7 @@ def test_graph(nb, saver):
     run = "00000000-0000-4000-8000-000000000001"
     client = FakeSupabase(run)
     thread = nb.make_thread_id(run)
-    service = nb.InventoryService(client, run)
+    service = nb.InventoryService(lambda name, params: client.rpc(name, params).execute().data, run)
     draft = {"supplier": "west", "request_key": "disruption:west",
              "lines": [{"sku": "paper", "quantity": 100}]}
 
@@ -175,27 +175,43 @@ def test_graph(nb, saver):
 
 
 def test_supabase_preflight(nb):
+    import httpx
+
     run = "00000000-0000-4000-8000-000000000001"
+    snapshot = FakeSupabase(run).rpc("inventory_snapshot", {"p_run": run}).execute().data
+
+    def check_response(status, payload=None, expected=None):
+        def respond(request):
+            assert request.url.path == "/rest/v1/rpc/inventory_snapshot"
+            assert json.loads(request.content) == {"p_run": run}
+            if payload is None:
+                return httpx.Response(status, content="not JSON")
+            return httpx.Response(status, json=payload)
+
+        client = nb.create_inventory_client("https://example.invalid", "sb_secret_test_placeholder")
+        api = client.postgrest
+        with api.session as original, httpx.Client(
+            headers=original.headers, transport=httpx.MockTransport(respond)
+        ) as mock_http:
+            api.session = mock_http
+            try:
+                nb.verify_inventory_rpc(client, run)
+            except RuntimeError as exc:
+                assert expected and expected in str(exc) and "private response" not in str(exc)
+            else:
+                assert expected is None
+
     for key, expects_bearer in (("sb_secret_test_placeholder", False), ("legacy-test-placeholder", True)):
         client = nb.create_inventory_client("https://example.invalid", key)
         with client.postgrest.session as http:
             request = http.build_request("POST", "/rpc/inventory_snapshot")
             assert request.headers["apikey"] == key
             assert ("authorization" in request.headers) == expects_bearer
-    nb.verify_inventory_rpc(FakeSupabase(run), run)
-    for code, expected in (
-        ("42501", "SUPABASE_KEY"), ("PGRST202", "schema cache"),
-        (401, "HTTP 401"), (404, "HTTP 404"), (200, "could not decode"),
-    ):
-        def reject(*args):
-            raise nb.PostgrestAPIError({"code": code, "message": "private response"})
-
-        try:
-            nb.verify_inventory_rpc(SimpleNamespace(rpc=reject), run)
-        except RuntimeError as exc:
-            assert expected in str(exc) and "private response" not in str(exc)
-        else:
-            raise AssertionError("Preflight accepted a rejected RPC")
+    check_response(200, snapshot)
+    check_response(200, expected="could not decode")
+    check_response(401, {"message": "private response"}, "HTTP 401")
+    check_response(404, {"code": "PGRST202", "message": "private response"}, "schema cache")
+    check_response(403, {"code": "42501", "message": "private response"}, "SUPABASE_KEY")
     print("Supabase preflight passed: successful snapshot and safe role/schema diagnostics")
 
 
@@ -208,7 +224,7 @@ def test_database(nb):
     run = "00000000-0000-4000-8000-000000000002"
     thread = nb.make_thread_id(run)
     client = FakeSupabase(run)
-    service = nb.InventoryService(client, run)
+    service = nb.InventoryService(lambda name, params: client.rpc(name, params).execute().data, run)
 
     def connect():
         try:

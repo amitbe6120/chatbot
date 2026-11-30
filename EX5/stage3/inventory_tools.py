@@ -164,12 +164,12 @@ from langchain_core.tools import StructuredTool
 class InventoryService:
     """A trusted backend binds one Supabase client and one scenario run."""
 
-    def __init__(self, client, run_id):
-        self._client = client
+    def __init__(self, call_rpc, run_id):
+        self._call_rpc = call_rpc
         self._run = str(UUID(str(run_id)))
 
     def _rpc(self, name, **params):
-        return self._client.rpc(name, {"p_run": self._run, **params}).execute().data
+        return self._call_rpc(name, {"p_run": self._run, **params})
 
     def _snapshot(self):
         state = self._rpc("inventory_snapshot")

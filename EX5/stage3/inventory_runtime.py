@@ -67,7 +67,7 @@ def prepare_checkpointer(connection):
 
 def verify_inventory_rpc(client, run_id):
     try:
-        InventoryService(client, run_id).list_inventory()
+        inventory_service(client, run_id).list_inventory()
     except PostgrestAPIError as exc:
         # The SDK uses an integer HTTP status when the gateway response does
         # not match the structured PostgREST error schema.
@@ -105,6 +105,26 @@ def create_inventory_client(url, key):
         # API keys, so send them to the Data API only in the apikey header.
         client.postgrest.session.headers.pop("Authorization", None)
     return client
+
+
+def decode_inventory_rpc(client, name, params):
+    # Use Supabase's authenticated PostgREST HTTP session and decode the JSON
+    # body directly, avoiding the SDK's SingleAPIResponse validation layer.
+    api = client.postgrest
+    response = api.session.post(str(api.base_url.joinpath("rpc", name)), json=params)
+    try:
+        payload = response.json()
+    except ValueError:
+        raise PostgrestAPIError({"code": response.status_code}) from None
+    if not response.is_success:
+        code = payload.get("code") if isinstance(payload, dict) else None
+        message = payload.get("message") if isinstance(payload, dict) else None
+        raise PostgrestAPIError({"code": code or response.status_code, "message": message})
+    return payload
+
+
+def inventory_service(client, run_id):
+    return InventoryService(lambda name, params: decode_inventory_rpc(client, name, params), run_id)
 
 
 class InventoryGraphSession:
@@ -152,7 +172,7 @@ class InventoryGraphSession:
             raise
 
     def service(self, thread_id):
-        return InventoryService(self.client, thread_run_id(thread_id))
+        return inventory_service(self.client, thread_run_id(thread_id))
 
     def graph(self, thread_id):
         return build_inventory_graph(self.model, self.service(thread_id), self.checkpointer)
