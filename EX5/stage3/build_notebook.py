@@ -30,12 +30,14 @@ OPERATOR_CELLS = [
     ("Initialize and preflight", "session = InventoryGraphSession.from_colab()\n"),
     ("Reset a scenario and create a new thread", """
 selected_scenario = "disruption"  # disruption, anomaly, consolidation, budget, injection
-reset_selected_scenario = False  # Set True only to start a new demo run.
+reset_selected_scenario = False  # @param {type:"boolean"}
 if reset_selected_scenario:
     run_id = session.reset_scenario(selected_scenario)
     thread_id = make_thread_id(run_id)
     graph = session.graph(thread_id)
     print("Save this thread ID for future notebook sessions:", thread_id)
+else:
+    print("Reset skipped. Set reset_selected_scenario = True or tick its checkbox, then rerun this cell.")
 """),
     ("Run the scenario prompt", """
 run_selected_prompt = False  # Set True once for the new scenario.
