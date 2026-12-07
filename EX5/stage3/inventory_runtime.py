@@ -178,8 +178,12 @@ class InventoryGraphSession:
     def graph(self, thread_id):
         return build_inventory_graph(self.model, self.service(thread_id), self.checkpointer)
 
-    def reset_scenario(self, scenario):
-        return self._operator("select inventory.reset_demo(%s) as value", (scenario,))
+    def reset_scenario(self, scenario, message_seed=None):
+        if message_seed is None:
+            return self._operator("select inventory.reset_demo(%s) as value", (scenario,))
+        if type(message_seed) is not int or not 0 <= message_seed <= 2147483647:
+            raise ValueError("Use a whole-number message seed between 0 and 2147483647")
+        return self._operator("select inventory.reset_demo(%s,%s) as value", (scenario, message_seed))
 
     def advance_clock(self, thread_id, target_date):
         if type(target_date) is not date:

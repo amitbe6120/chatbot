@@ -23,16 +23,17 @@ SETUP = """import sys
 
 if sys.version_info[:2] not in {(3, 12), (3, 13)}:
     raise RuntimeError(f"Python {sys.version.split()[0]} detected. Choose a Python 3.12 or 3.13 Colab runtime.")
-%pip install -q langgraph==1.2.12 langgraph-prebuilt==1.1.3 langchain-core==1.7.4 langchain-openai==1.1.12 openai==2.54.0 langgraph-checkpoint==4.3.0 langgraph-checkpoint-postgres==3.2.1 supabase==2.27.2 pydantic==2.14.4 'psycopg[binary]==3.3.3' psycopg-pool==3.3.3 orjson==3.13.0
+%pip install -q langgraph==1.2.12 langgraph-prebuilt==1.1.3 langchain-core==1.8.5 langchain-openai==1.1.12 openai==2.54.0 langgraph-checkpoint==4.3.0 langgraph-checkpoint-postgres==3.2.1 supabase==2.27.2 pydantic==2.14.4 'psycopg[binary]==3.3.3' psycopg-pool==3.3.3 orjson==3.13.0
 """
 
 OPERATOR_CELLS = [
     ("Initialize and preflight", "session = InventoryGraphSession.from_colab()\n"),
     ("Reset a scenario and create a new thread", """
 selected_scenario = "disruption"  # disruption, anomaly, consolidation, budget, injection
+message_seed = None  # Set an integer to replay supplier messages (requires the Task 3 migration).
 reset_selected_scenario = False  # @param {type:"boolean"}
 if reset_selected_scenario:
-    run_id = session.reset_scenario(selected_scenario)
+    run_id = session.reset_scenario(selected_scenario, message_seed)
     thread_id = make_thread_id(run_id)
     graph = session.graph(thread_id)
     print("Save this thread ID for future notebook sessions:", thread_id)

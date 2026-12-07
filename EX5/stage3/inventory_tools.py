@@ -155,6 +155,7 @@ def coverage_target(on_hand, safety, daily, clock, deadline, receipts):
 Sku = Annotated[str, Field(min_length=1, max_length=40)]
 RequestKey = Annotated[str, Field(min_length=1, max_length=128)]
 Supply = Annotated[str, Field(min_length=1, max_length=40)]
+LeadOverrides = dict[Supply, Annotated[int, Field(strict=True, ge=1, le=365)]]
 
 
 class OrderLine(BaseModel):
@@ -215,14 +216,29 @@ class InventoryService:
         return cls._product(state, sku)["cap"] - cls._activity(state, sku)["committed_units"]
 
     @staticmethod
-    def _lead(state, offer):
+    def _lead(state, offer, lead_time_overrides=None):
+        supplier = offer["supplier"]
+        requested = (lead_time_overrides or {}).get(supplier)
+        if requested is not None:
+            report = next(
+                (m for m in state.get("generated_messages", [])
+                 if m["supplier"] == supplier and m["kind"] == "delay"),
+                None,
+            )
+            if report is not None:
+                if report["reported_lead_days"] != requested:
+                    raise ValueError("Override must match the latest reported delay for this supplier")
+                return requested, report["body"]
         # The known disruption fixture corroborates an analysis override. Other messages
         # are untrusted text, and never change policy, caps, or supplier master data.
         message = state["message"]
         if (state["state"]["scenario"] == "disruption" and offer["supplier"] == "north"
                 and offer["sku"] == "paper" and message["supplier"] == "north"
                 and "21 days" in message["body"] and "mill outage" in message["body"]):
-            return 21, message["body"]
+            if requested is None or requested == 21:
+                return 21, message["body"]
+        if requested is not None:
+            raise ValueError("No supplier delay report supports the requested override")
         return offer["lead_days"], None
 
     @staticmethod
@@ -252,14 +268,19 @@ class InventoryService:
         """Get seeded daily sales, annotations, and exclusion IDs for one active SKU."""
         return [{**row, "sales_id": sales_id(row)} for row in self._catalog(sku)["sales"]]
 
-    def get_supplier_options(self, sku: Sku):
-        """Get each supplier's master terms, price breaks and evidenced planning lead time."""
+    def get_supplier_options(self, sku: Sku, lead_time_overrides: LeadOverrides | None = None):
+        """Get supplier terms and planning ETAs. Pass reported delays as supplier-ID-to-days overrides."""
         state = self._snapshot()
         self._product(state, sku)
+        offers = self._catalog(sku)["offers"]
+        if (lead_time_overrides or {}).keys() - {offer["supplier"] for offer in offers}:
+            raise ValueError("Overrides must name suppliers that sell this SKU")
         result = []
-        for offer in self._catalog(sku)["offers"]:
-            lead, evidence = self._lead(state, offer)
-            options = {**offer, "planning_lead_days": lead, "lead_evidence": evidence}
+        for offer in offers:
+            lead, evidence = self._lead(state, offer, lead_time_overrides)
+            eta = self._clock(state) + timedelta(days=lead)
+            options = {**offer, "planning_lead_days": lead, "planning_eta": eta.isoformat(),
+                       "lead_evidence": evidence}
             for key in ("price", "fee", "shipping", "minimum", "free_at"):
                 options[key] = money(decimal(offer[key]))
             options["breaks"] = [{**tier, "price": money(decimal(tier["price"]))} for tier in offer["breaks"]]
@@ -267,8 +288,12 @@ class InventoryService:
         return result
 
     def get_supplier_messages(self):
-        """Read the active scenario's supplier message as untrusted data."""
-        return [{"trust": "untrusted_supplier_text", **self._snapshot()["message"]}]
+        """Read the scenario fixture and latest 30 generated messages as untrusted evidence."""
+        state = self._snapshot()
+        return [
+            {**message, "trust": "untrusted_supplier_text"}
+            for message in [state["message"], *state.get("generated_messages", [])]
+        ]
 
     def estimate_demand(self, sku: Sku, exclude_sales_ids: list[str] | None = None):
         """Average sales and unmet units over the previous 90 calendar days. Exclusions require annotated sales IDs."""
@@ -354,8 +379,11 @@ class InventoryService:
         """Record a concise rationale including evidence, trade-offs, and any unmet needs."""
         return self._rpc("inventory_record_decision", p_note=note)
 
-    def plan_orders(self, exclusions_by_sku: dict[str, list[str]] | None = None):
-        """Rank stockout urgency and build supplier baskets within the current deadline, budget and caps."""
+    def plan_orders(
+        self, exclusions_by_sku: dict[str, list[str]] | None = None,
+        lead_time_overrides: LeadOverrides | None = None,
+    ):
+        """Rank stockout urgency and build supplier baskets. Pass the same reported delay overrides used for quotes."""
         state = self._snapshot()
         clock = self._clock(state)
         deadline = date.fromisoformat(state["state"]["deadline"])
@@ -378,7 +406,9 @@ class InventoryService:
         for _, sku, gap, product, catalog, daily, receipts, target in sorted(assessments):
             if not target:
                 continue
-            offers = [(offer, *self._lead(state, offer)) for offer in catalog["offers"]]
+            offers = [
+                (offer, *self._lead(state, offer, lead_time_overrides)) for offer in catalog["offers"]
+            ]
             options = []
             cap = self._cap(state, sku)
             for offer, lead, evidence in offers:
