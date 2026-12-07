@@ -15,7 +15,7 @@ Built on the existing `exercise-6` branch, including Task 1 (`7e5e9e0`) and its 
 - Disposable PostgreSQL 17.4 with repository migrations and seed data. `python -m pytest -q` passed all seven collected cells. The updated Stage 2 suite passed 13 unit tests with fixtures and four PostgreSQL integration tests. The archived Stage 1 audit, transaction, and role checks passed on a Stage 1-only database, and the updated Stage 4 rollback-only order lifecycle passed against PostgreSQL.
 - `python stage3/build_notebook.py`, its `--check` mode, and notebook schema and code compilation checks passed. `python stage3/verify_notebook.py` passed its scripted graph, mocked Data API preflight, and real local PostgreSQL checkpoint reconnect checks.
 - Local Chrome and Gradio exercised the Exercise 6 clock and reset buttons using the real server-side operator and disposable PostgreSQL. The inventory service read the SQL snapshot directly in this test, and the graph checkpoint was stubbed. March 8 showed the updated date with 84 daily sales rows in PostgreSQL. The West order was received on March 4, paper stock was 120 after the 100-unit receipt and 140 units of sales, and reset cleared the simulated sales.
-- Hosted Supabase, OpenAI, and the Colab proxy were pending. No hosted credentials were used in these checks.
+- The operator confirmed the live sales check in Supabase and Colab through Gradio. After resetting disruption, 20 paper reams remained on March 8 and 22 reams of unmet demand were recorded on March 9. The separate hosted delivery check remains unconfirmed.
 
 ## Reproduce locally
 
