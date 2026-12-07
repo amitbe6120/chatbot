@@ -1,3 +1,4 @@
+from datetime import date
 from importlib.metadata import version
 from urllib.parse import urlsplit
 
@@ -180,13 +181,12 @@ class InventoryGraphSession:
     def reset_scenario(self, scenario):
         return self._operator("select inventory.reset_demo(%s) as value", (scenario,))
 
-    def advance_clock(self, thread_id, days):
-        if type(days) is not int or days <= 0:
-            raise ValueError("Advance by a positive integer number of days")
-        return self._operator("select inventory.advance_clock(%s,%s) as value", (thread_run_id(thread_id), days))
-
-    def receive_due(self, thread_id):
-        return self._operator("select inventory.receive_due(%s) as value", (thread_run_id(thread_id),))
+    def advance_clock(self, thread_id, target_date):
+        if type(target_date) is not date:
+            raise ValueError("Supply a target date")
+        return self._operator(
+            "select inventory.advance_clock(%s,%s) as value", (thread_run_id(thread_id), target_date)
+        )
 
     def _operator(self, statement, params):
         try:

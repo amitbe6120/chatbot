@@ -62,11 +62,12 @@ follow_up_requests_replenishment = False  # Enable only when this prompt request
 if follow_up.strip():
     run_turn(graph, thread_id, follow_up, allow_orders=follow_up_requests_replenishment)
 """),
-    ("Advance the clock and receive due orders", """
-days_to_advance = 0  # Set a positive number to advance and process receipts explicitly.
-if days_to_advance:
-    print("Simulated date:", session.advance_clock(thread_id, days_to_advance))
-    print("Orders received:", session.receive_due(thread_id))
+    ("Advance the clock, receive deliveries, and sell inventory", """
+target_date = ""  # ISO date, such as 2026-03-05 to process March 1–4.
+if target_date:
+    print("Simulated date:", session.advance_clock(thread_id, date.fromisoformat(target_date)))
+else:
+    print("Clock unchanged. Enter the target date explicitly.")
 """),
     ("Close connections", """
 # Uncomment when finished with the graph session.
@@ -103,7 +104,7 @@ def build():
         migration, = migrations
         ledger = (f"The stage 3 order snapshot is stored as `EX5/supabase/migrations/{migration.name}`. "
                   "It adds existing orders to the service-role snapshot for reconciliation. "
-                  "The checkpoint schema uses the pre-applied stage 1 version 0–9.")
+                  "The checkpoint schema uses the pre-applied stage 1 version 0–9. Apply the Exercise 6 daily-sales migration before using the clock control. The target date becomes today and is processed on the next advance.")
     cells = [markdown(INTRO), code(SETUP), markdown(ledger)]
     for title, filename in (
         ("Deterministic inventory calculations and Supabase tools", "inventory_tools.py"),

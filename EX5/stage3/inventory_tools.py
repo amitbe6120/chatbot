@@ -114,7 +114,12 @@ def average_daily(rows, sku, clock, excluded_ids=()):
     excluded = set(excluded_ids)
     if excluded - {sales_id(row) for row in window if (row.get("annotation") or "").strip()}:
         raise ValueError("Exclusions require an annotated in-window sales ID for this SKU")
-    return Decimal(sum(row["units"] for row in window if sales_id(row) not in excluded)) / DAYS
+    demand = sum(
+        row["units"] + row.get("unmet_units", 0)
+        for row in window
+        if sales_id(row) not in excluded
+    )
+    return Decimal(demand) / DAYS
 
 
 def stockout_date(on_hand, daily, clock, receipts):
@@ -266,7 +271,7 @@ class InventoryService:
         return [{"trust": "untrusted_supplier_text", **self._snapshot()["message"]}]
 
     def estimate_demand(self, sku: Sku, exclude_sales_ids: list[str] | None = None):
-        """Average the previous 90 calendar days and multiply by 365. Exclusions require annotated sales IDs."""
+        """Average sales and unmet units over the previous 90 calendar days. Exclusions require annotated sales IDs."""
         state = self._snapshot()
         daily = self._demand(state, self._catalog(sku), sku, exclude_sales_ids or ())
         return {"sku": sku, "window_days": DAYS, "daily_demand": str(daily), "annual_demand": str(daily * 365)}
