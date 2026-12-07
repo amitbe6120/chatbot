@@ -29,3 +29,20 @@ A message is determined by the scenario, seed, and simulated day. The generated 
 ### Local verification
 
 From `EX5`, use Python 3.12 or 3.13. Install the Exercise 6 notebook’s pinned dependencies plus `pytest`, `nbval`, and `ipykernel`. Set `TEST_DATABASE_URL` privately to an empty disposable PostgreSQL database with permission to create the demo roles. Run `python -m pytest -q`. The notebook-backed tests roll back their fixture changes. The scripted model tests check actual tool arguments and results, including the recommendation switch and the analysis-only order guard. Use the Colab replay above to verify how the configured live model responds.
+
+## Task 4 · Reproduce arrival-date checks
+
+Task 4 uses the existing dated receipt data. It needs no new database migration.
+
+1. Use a checkout of `exercise-6` with `EX5` as the working directory. Set `TEST_DATABASE_URL` privately for an **empty disposable PostgreSQL database**, using the setup under **Local verification** above. The tests install fixtures and deliberately adjust stock and order dates inside a rollback-only transaction.
+2. Open `Inventory_Agent_Sales_Tests.ipynb` in that environment and run its code cells in order. The four cells labeled **Task 4** use the setup and helper cells above them. From `EX5`, `python -m pytest -q` runs the same checks.
+3. Verify the expected outcomes.
+
+   | Scenario | Expected |
+   | --- | --- |
+   | 80 reams on March 1, 200 due March 12 | Stockout March 5. West's three-day reorder point is 100, the position used is 80, and reorder is indicated. |
+   | 160 reams with $300 left, with a March 12 receipt, no receipt, or a March 16 receipt | The seeded minimum order leaves no feasible proposal, so all three cases warn. A test-only smaller West minimum lets the planner quote 40 reams for $224 and still warn in all three cases. The remaining needs are 20, 140, and 140 respectively. |
+   | A proposal that arrives after the first shortage | The warning still shows 20 reams unmet even though the order quantity exceeds the nominal target. |
+   | Disruption with no outstanding orders | The repository seed still quotes West for 180 reams at $1,008. The separate acceptance fixture with 42 reams/day and a $25 West fee quotes West for 520 reams at $2,937. Both runs use the original North delay and stay on March 1, before any random messages can be generated. |
+
+To smoke-test the deployed notebook, run `Inventory_Agent_Exercise_6.ipynb` through **Launch**, reset **disruption**, and request the paper stockout forecast, reorder point for West, and an analysis-only order plan. Keep order writes off. The three fixture-specific scenarios above are intended for the disposable test database.

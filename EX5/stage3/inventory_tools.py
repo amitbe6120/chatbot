@@ -122,34 +122,39 @@ def average_daily(rows, sku, clock, excluded_ids=()):
     return Decimal(demand) / DAYS
 
 
-def stockout_date(on_hand, daily, clock, receipts):
-    if not daily:
-        return None
+def scheduled_arrivals(receipts):
     arrivals = defaultdict(int)
     for receipt in receipts:
         arrivals[date.fromisoformat(receipt["due_on"])] += receipt["quantity"]
-    available = Decimal(on_hand)
-    for offset in range(366):
+    return arrivals
+
+
+def projected_balances(on_hand, daily, clock, days, arrivals):
+    """Yield each day's balance after receipts and demand, before writing off unmet demand."""
+    balance = Decimal(on_hand)
+    for offset in range(days):
         day = clock + timedelta(days=offset)
-        available += arrivals[day]
-        if available < daily:
-            return day
-        available -= daily
-    return None
+        balance += arrivals.get(day, 0) - daily
+        yield day, balance
+        balance = max(balance, ZERO)
+
+
+def stockout_date(on_hand, daily, clock, receipts):
+    if not daily:
+        return None
+    balances = projected_balances(on_hand, daily, clock, 366, scheduled_arrivals(receipts))
+    return next((day for day, balance in balances if balance < ZERO), None)
 
 
 def coverage_target(on_hand, safety, daily, clock, deadline, receipts):
     if not daily or deadline < clock:
         return 0
+    days = (deadline - clock).days + 1
+    unmet = ZERO
     balance = Decimal(on_hand)
-    required = ZERO
-    arrivals = defaultdict(int)
-    for receipt in receipts:
-        arrivals[date.fromisoformat(receipt["due_on"])] += receipt["quantity"]
-    for offset in range((deadline - clock).days + 1):
-        balance += arrivals[clock + timedelta(days=offset)] - daily
-        required = max(required, -balance)
-    return ceil(max(required, safety - balance))
+    for _, balance in projected_balances(on_hand, daily, clock, days, scheduled_arrivals(receipts)):
+        unmet += max(ZERO, -balance)
+    return ceil(unmet + max(ZERO, safety - max(ZERO, balance)))
 
 
 Sku = Annotated[str, Field(min_length=1, max_length=40)]
@@ -323,15 +328,20 @@ class InventoryService:
         }
 
     def reorder_point(self, sku: Sku, supplier: Supply, exclude_sales_ids: list[str] | None = None):
-        """Compute daily demand × evidenced lead days + safety stock and compare with inventory position."""
+        """Compare the reorder point with receipts through the supplier ETA and check earlier stockouts."""
         state, catalog = self._snapshot(), self._catalog(sku)
         product = self._product(state, sku)
         daily = self._demand(state, catalog, sku, exclude_sales_ids or ())
         lead, evidence = self._lead(state, self._offer(catalog, supplier))
         point = daily * lead + product["safety"]
-        position = product["on_hand"] + product["on_order"]
-        return {"reorder_point": str(point), "inventory_position": position, "reorder_indicated": position <= point,
-                "lead_days": lead, "lead_evidence": evidence}
+        clock = self._clock(state)
+        eta = clock + timedelta(days=lead)
+        arrivals = scheduled_arrivals(self._activity(state, sku)["receipts"])
+        position = product["on_hand"] + sum(units for day, units in arrivals.items() if clock <= day <= eta)
+        before_eta = projected_balances(product["on_hand"], daily, clock, lead, arrivals)
+        early_gap = any(balance < ZERO for _, balance in before_eta)
+        return {"reorder_point": str(point), "inventory_position": position,
+                "reorder_indicated": early_gap or position <= point, "lead_days": lead, "lead_evidence": evidence}
 
     def predict_stockout(self, sku: Sku, exclude_sales_ids: list[str] | None = None):
         """Find the first of 366 days with unmet demand after applying scheduled same-day receipts."""
@@ -402,6 +412,7 @@ class InventoryService:
             target = coverage_target(product["on_hand"], product["safety"], daily, clock, deadline, receipts)
             assessments.append((gap or date.max, sku, gap, product, catalog, daily, receipts, target))
         groups, decisions = {}, []
+        shortfall_warning = "Proposed quantity does not cover all demand and safety stock through the deadline."
         spent = ZERO
         for _, sku, gap, product, catalog, daily, receipts, target in sorted(assessments):
             if not target:
@@ -431,23 +442,26 @@ class InventoryService:
                     increase = total - prior_cost
                     if spent + increase > remaining:
                         continue
-                    score = (unavoidable_gap, eta if unavoidable_gap else date.min,
+                    proposed = [*receipts, {"due_on": eta.isoformat(), "quantity": qty}]
+                    shortfall = coverage_target(product["on_hand"], product["safety"], daily, clock, deadline, proposed)
+                    score = (unavoidable_gap, eta if unavoidable_gap else date.min, shortfall,
                              -min(qty, target), max(0, qty - target), increase, eta, supplier)
-                    options.append((score, lines, total, display, increase, eta, evidence, qty))
+                    options.append((score, lines, total, display, increase, eta, evidence, qty, shortfall, proposed))
                     if qty >= target:
                         break
             if options:
-                _, lines, total, display, increase, eta, evidence, qty = min(options, key=lambda option: option[0])
+                _, lines, total, display, increase, eta, evidence, qty, shortfall, proposed = min(
+                    options, key=lambda option: option[0]
+                )
                 spent += increase
                 groups[display["supplier"]] = (lines, total, display)
-                projected = stockout_date(product["on_hand"], daily, clock, [
-                    *receipts, {"due_on": eta.isoformat(), "quantity": qty}
-                ])
+                projected = stockout_date(product["on_hand"], daily, clock, proposed)
                 decisions.append({
                     "sku": sku, "baseline_stockout": gap.isoformat() if gap else None,
                     "projected_stockout": projected.isoformat() if projected else None,
                     "delivery_gap": bool(projected and projected < eta), "target_units": target,
-                    "selected_units": qty, "remaining_need": max(0, target - qty),
+                    "selected_units": qty, "remaining_need": shortfall,
+                    **({"warning": shortfall_warning} if shortfall else {}),
                     "supplier": display["supplier"], "eta": eta.isoformat(), "lead_evidence": evidence,
                 })
             else:
@@ -456,7 +470,8 @@ class InventoryService:
                     "sku": sku, "projected_stockout": gap.isoformat() if gap else None,
                     "delivery_gap": bool(gap and (earliest is None or gap < earliest)),
                     "earliest_supplier_eta": earliest.isoformat() if earliest else None,
-                    "remaining_need": target,
+                    "target_units": target, "selected_units": 0, "remaining_need": target,
+                    "warning": shortfall_warning,
                     "reason": "No offer can arrive by the deadline within packs, minimums, cap and remaining budget",
                 })
         return {
