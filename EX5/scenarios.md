@@ -1,8 +1,8 @@
 # Exercise 6 scenarios
 
-## Task 5 · Cancel an open order after sales and a supplier delay
+## Tasks 2, 3, and 5 · Cancel an open order after sales and a supplier delay
 
-**Local result** — Passed against disposable PostgreSQL with the real simulation, graph, tools and database functions. The model was scripted, and the RPC calls went directly to PostgreSQL. **Hosted Supabase and the live Colab model are pending.**
+**Local result** — Passed against disposable PostgreSQL with the real simulation, graph, tools and database functions. The model was scripted, and the RPC calls went directly to PostgreSQL.
 
 | Step | Observed locally |
 | --- | --- |
@@ -17,6 +17,14 @@
 The local cancellation request was “Read the generated March 1 North delay report and list the current orders. Cancel my sent North paper order <order-id> because North reported a 21-day lead time. Report the tool result and updated status. Do not create a replacement.” The test substituted the order ID returned by PostgreSQL. A local Chrome run using the same scripted-model approach also verified that the Gradio checkbox gated cancellation and that the budget display refreshed. The blocked attempt and repeat call were intentional checks. The local combined-run assertions passed on the first full suite execution.
 
 Cancellation releases the reserved budget and preserves the order record, its stable draft key and its accepted quantities for the cumulative SKU cap. It does not update the supplier master terms.
+
+### Live Colab result
+
+The operator confirmed that the combined acceptance run passed in Colab against the existing Supabase project. In the `injection` scenario with message seed `64`, a North order for 100 paper reams was sent on March 1, 2026, and remained open with a March 3 due date. The remaining budget was $19,500.
+
+Advancing to March 2 recorded 20 reams sold on March 1 and generated a March 1 message from North reporting a 21-day lead time. The operator enabled order writes and asked the agent to cancel the open North order. The order showed as cancelled on March 2 with a recorded reason, and the remaining budget returned to $20,000. After advancing to March 4, the order still showed as cancelled with no receipt date, and 98 paper reams remained on hand.
+
+This record is based on the operator's confirmation. No raw Colab trace was supplied, and no live failures or reruns were reported. The intentional write-control denial and cancellation retry are recorded in the local results above.
 
 ### Live Colab reproduction
 
