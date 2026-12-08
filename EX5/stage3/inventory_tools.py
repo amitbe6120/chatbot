@@ -381,6 +381,10 @@ class InventoryService:
         """Simulate sending an existing draft. Retrying keeps its original send date and ETA."""
         return self._display_order(self._rpc("inventory_send", p_order=str(UUID(str(order_id)))))
 
+    def cancel_order(self, order_id: UUID, reason: Annotated[str, Field(min_length=1, max_length=1000)]):
+        """Cancel a sent, unreceived order in this run at the user's request. Return the recorded cancellation."""
+        return self._display_order(self._rpc("inventory_cancel", p_order=str(order_id), p_reason=reason))
+
     @staticmethod
     def _display_order(order):
         return {**order, **{key: money(decimal(order[key])) for key in ("merchandise", "fee", "shipping", "total")}}
@@ -485,7 +489,7 @@ class InventoryService:
 MODEL_METHODS = (
     "list_inventory", "get_sales_history", "get_supplier_options", "get_supplier_messages",
     "estimate_demand", "calculate_eoq", "reorder_point", "predict_stockout", "order_total_cost",
-    "plan_orders", "create_purchase_order", "send_purchase_order", "log_decision",
+    "plan_orders", "create_purchase_order", "send_purchase_order", "cancel_order", "log_decision",
 )
 
 

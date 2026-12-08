@@ -46,3 +46,7 @@ Task 4 uses the existing dated receipt data. It needs no new database migration.
    | Disruption with no outstanding orders | The repository seed still quotes West for 180 reams at $1,008. The separate acceptance fixture with 42 reams/day and a $25 West fee quotes West for 520 reams at $2,937. Both runs use the original North delay and stay on March 1, before any random messages can be generated. |
 
 To smoke-test the deployed notebook, run `Inventory_Agent_Exercise_6.ipynb` through **Launch**, reset **disruption**, and request the paper stockout forecast, reorder point for West, and an analysis-only order plan. Keep order writes off. The three fixture-specific scenarios above are intended for the disposable test database.
+
+## Task 5 · Cancel a sent order
+
+Apply the Task 5 cancellation migration after Task 3. The combined seeded run and exact verification prompts are in [scenarios.md](scenarios.md).

@@ -171,7 +171,7 @@ def test_graph(nb, saver):
             assert expected in str(exc) and "sensitive provider text" not in str(exc)
         else:
             raise AssertionError("Preflight accepted a rejected API request")
-    print("Inline graph passed: 13 tools, visible trace, stable key, order gating, uncertain write, safe preflight diagnostics")
+    print("Inline graph passed: 14 tools, visible trace, stable key, order gating, uncertain write, safe preflight diagnostics")
 
 
 def test_supabase_preflight(nb):

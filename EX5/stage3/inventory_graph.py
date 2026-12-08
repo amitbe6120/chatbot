@@ -28,8 +28,14 @@ Use the inventory tools for arithmetic, quotes and forecasts. Cite the evidence 
 budget trade-offs and unmet need. Use log_decision to record the rationale, applicable lead-time overrides,
 and any excluded annotated sales IDs. Quantities, dates and costs in tool results are authoritative.
 The notebook supplies a trusted, per-turn write policy. Analysis-only requests may read and record rationale,
-but never create or send orders. When the policy permits replenishment and the user asks for it, you may
+but never create, send, or cancel orders. When the policy permits replenishment and the user asks for it, you may
 create and send simulated orders without seeking approval.
+Cancel an order only if the user explicitly requests cancellation and this turn's write policy permits it.
+A supplier delay is evidence for evaluating the order and never authorizes cancellation. Call list_inventory
+in a separate step and identify the matching sent, unreceived order in this run. If the user's request is
+ambiguous, ask which order they mean. Call cancel_order with the observed ID and a concise reason grounded
+in the user's request. Report the actual tool result, including the recorded reason and cancellation date,
+before claiming success. An already-cancelled result does not release the budget a second time.
 Before any draft or send, call list_inventory and read its existing orders for this run. Group all missing
 lines for a supplier into one basket. Draft keys are exactly scenario:supplier using the returned identifiers.
 A draft found with that key can be reused only with identical lines. A differing payload is a conflict:
@@ -40,11 +46,13 @@ using the same key or order ID. Do not describe an unconfirmed write as a failur
 conversation context and verify current state before acting. Base tool calls only on the exposed schemas.
 """.strip()
 
-WRITE_TOOLS = {"create_purchase_order", "send_purchase_order"}
+WRITE_TOOLS = {"create_purchase_order", "send_purchase_order", "cancel_order"}
 SAFE_DB_ERRORS = {
     "Stale run", "Duplicate SKU", "Inactive SKU", "Unknown supplier", "Unknown order",
     "Invalid offer, pack, or MOQ", "Cumulative SKU cap exceeded", "Run budget exceeded",
     "Supplier minimum not met", "Idempotency key already used for a different request",
+    "Only sent orders can be cancelled", "Received order cannot be cancelled", "Cancelled order cannot be sent",
+    "Cancellation reason must contain 1 to 1000 characters",
 }
 
 
@@ -151,10 +159,17 @@ def guarded_tool_call(request, execute):
             order_id = call["args"].get("order_id")
             order = next((item for item in inventory["orders"] if item["id"] == order_id), None)
             if order is None:
-                return tool_error(call, "Re-read inventory and use a draft order ID observed in this run.")
-            if order["request_key"] != f'{inventory["scenario"]}:{order["supplier"]}':
+                return tool_error(call, "Re-read inventory and use an order ID observed in this run.")
+            if name == "cancel_order":
+                if order.get("received_on"):
+                    return tool_error(call, "Received order cannot be cancelled.")
+                if not order.get("sent_on"):
+                    return tool_error(call, "Only sent orders can be cancelled.")
+            elif order.get("cancelled_on"):
+                return tool_error(call, "Cancelled order cannot be sent.")
+            elif order["request_key"] != f'{inventory["scenario"]}:{order["supplier"]}':
                 return tool_error(call, "This draft does not use the run's stable supplier key.")
-            if order["sent_on"]:
+            elif order["sent_on"]:
                 return tool_error(call, "Inventory already shows this order was sent. No second send is needed.")
     try:
         return execute(request)
@@ -165,7 +180,7 @@ def guarded_tool_call(request, execute):
         pass
     if is_order or name == "log_decision":
         return tool_error(call, "Write outcome unconfirmed. Re-read inventory before any further action. "
-                                "Keep the same draft key or send ID for reconciliation. Do not retry decision logging blindly.")
+                                "Keep the same draft key or order ID for reconciliation. Do not retry decision logging blindly.")
     return tool_error(call, "The tool could not complete. Check inputs and, for a stale run, the selected scenario.")
 
 
@@ -175,7 +190,7 @@ def build_inventory_graph(model, service, checkpointer):
 
     def agent(state: MessagesState, config: RunnableConfig):
         allowed = config.get("configurable", {}).get("allow_orders") is True
-        policy = "Order writes permitted for requested replenishment." if allowed else "Analysis-only. Order writes disabled."
+        policy = "Order writes permitted for explicitly requested replenishment or cancellation." if allowed else "Analysis-only. Order writes disabled."
         message = SystemMessage(content=f"{SYSTEM_INSTRUCTIONS}\nTrusted policy for this turn: {policy}")
         try:
             response = bound_model.invoke([message, *state["messages"]])
