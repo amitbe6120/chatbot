@@ -1835,3 +1835,20 @@ The standalone diagnostic was run in the original Google Colab runtime against t
 | Final word count | 101 |
 
 The corrected rendering removed the unsupported security claim and displayed the verified release without the contradictory unverified statement. The temporary diagnostic is omitted from the submission notebook. The normal test cells use fresh v4 run names and thread IDs. Test 1 and Test 1B share `test-01-v4`. A new live v4 agent run and its LangSmith trace still need verification.
+
+## Final v4 live validation
+
+On December 14, 2026, all five scenarios and the Test 1B follow-up completed in Google Colab. The saved notebook contains the original outputs.
+
+| Scenario | Observed output |
+| --- | --- |
+| Test 1, LangGraph | Adopt. Reported stable release 1.3.3, published December 12, 2026. |
+| Test 1B, CrewAI comparison | Resolved the reference to LangGraph using the shared `test-01-v4` conversation and compared the two memory approaches. |
+| Test 2, HTTPX | Resolved `encode/httpx` and returned Avoid because BSD-3-Clause is outside policy. |
+| Test 3, libgit2 | Correctly returned Avoid because the GPL license with a linking exception is outside policy. |
+| Test 4, inaccessible repository | Could not verify the repository and withheld an adoption recommendation. |
+| Test 5, out-of-scope request | Declined the restaurant recommendation and stated the library evaluation scope. |
+
+Test 3 still contained a factual security error. It called an issue unresolved for libgit2 1.9.7 even though the cited advisory lists 1.9.5 as patched on the 1.9 branch. The license-based verdict remains valid. The output is preserved as observed. [libgit2 advisory GHSA-27m5-gxxh-x79j](https://github.com/libgit2/libgit2/security/advisories/GHSA-27m5-gxxh-x79j)
+
+The [trace analysis](traces.md) records the public LangSmith traces, measured performance, and the remaining limitation.
