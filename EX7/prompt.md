@@ -860,3 +860,280 @@ Stop after completing this implementation stage.
 3. **Full agent specification and implementation.** Defined the evidence standard, policy precedence, graph, conversational memory, tracing, and test conversations. Extended the notebook with the explicit graph and runnable scenarios.
 
 The stages isolated environment and connectivity checks from tool selection and agent behavior. This let the implementation build on known server capabilities and keep the model's tool scope focused. Live Colab and LangSmith evidence for the agent stage is pending.
+
+
+## Stage 7 – Trace-Based Agent Improvement Request
+
+Stage 7 – Trace-Based Agent Improvement
+
+We completed the first live Google Colab execution of
+Test 1 and inspected its LangSmith trace.
+
+The agent reached the graph recursion limit without
+producing a final repository review.
+
+The following observations are based on the actual
+LangSmith trace and must be preserved accurately.
+
+## 1. Observed Baseline
+
+- Model invocations observed: 8
+- External tool calls observed: at least 19
+- DeepWiki ask_wiki_question calls: 1
+- Tavily search calls: 15
+- Tavily extract calls: 3
+- Total tokens reported: approximately 332.9K
+- Reported model cost: $0.0118
+- Cache hit rate: 81%
+- Final review produced: No
+- Failure: Graph recursion limit reached
+
+The observed research progression included:
+
+1. Searching for the latest LangGraph release.
+2. Investigating a specific release tag, 1.0.3.
+3. Investigating security advisory GHSA-7p73-8jqx-23r8.
+4. Requesting an advanced Tavily extraction to determine
+   affected and patched versions.
+
+The final model output contained a request for another
+tavily_extract operation using advanced extraction depth.
+
+The trace suggests excessive research depth and
+insufficiently explicit stopping criteria.
+
+Do not claim that all searches were duplicates.
+Do not claim that the final requested extraction
+was successfully executed.
+
+## 2. Environment Corrections
+
+Update the existing notebook to incorporate two changes
+that were required during live Google Colab execution.
+
+A. Add jedi to the dependency installation cell.
+
+The original Colab environment reported:
+"ipython 7.34.0 requires jedi, which is not installed."
+
+Installing jedi resolved the dependency check failure.
+
+B. Configure the European LangSmith endpoint:
+
+os.environ["LANGSMITH_ENDPOINT"] = "https://eu.api.smith.langchain.com"
+
+The student's LangSmith workspace is hosted in the
+European region.
+
+This configuration has already been tested successfully
+in Google Colab.
+
+Preserve the existing project name and tracing setup.
+
+## 3. Improve the Agent System Prompt
+
+Add a clearly documented section to the system prompt
+called "Research Efficiency and Stopping Rules".
+
+Implement the following behavioral instructions:
+
+- Complete the review using the minimum sufficient
+  evidence required by the business policy.
+
+- Plan related information requests together and
+  parallelize independent tool calls when appropriate.
+
+- Use a maximum of four tool-execution rounds per
+  user request.
+
+- A tool round may contain multiple independent tool
+  calls.
+
+- Avoid redundant searches and repeated verification
+  of facts that are already sufficiently supported.
+
+- Do not repeat identical searches unless the original
+  request failed or returned unusable evidence.
+
+- Limit Tavily search results to three per query when
+  supported by the actual discovered tool schema.
+
+- Prefer basic extraction depth.
+
+- Use advanced extraction only when a critical fact
+  cannot be verified through available evidence and
+  basic extraction is insufficient.
+
+- Avoid extracting entire pages unnecessarily.
+
+- Reuse relevant information already available in
+  the current conversation state.
+
+- Prioritize authoritative and recent sources.
+
+- Avoid investigating historical releases when the
+  latest release has already been reliably established,
+  unless historical information is necessary to
+  determine current security relevance.
+
+- For security issues, focus on whether a relevant
+  unresolved issue affects the current release.
+
+- Avoid exhaustive investigation of historical
+  vulnerabilities that are confirmed to be resolved.
+
+- Preserve the distinction between missing security
+  evidence and evidence of a resolved vulnerability.
+
+- Stop research when the required review fields and
+  the decision criteria are sufficiently supported.
+
+- If critical information remains unavailable after
+  reasonable verification, explicitly acknowledge
+  uncertainty rather than continuing indefinitely.
+
+- Never invent missing facts or force an unsupported
+  recommendation.
+
+Preserve all existing business requirements and the
+200-word review limit.
+
+## 4. Implement a Research-Round Safeguard
+
+In addition to the system prompt improvement, implement
+a deterministic safeguard inside the existing agent node.
+
+Requirements:
+
+- Allow a maximum of four completed tool-execution
+  rounds per user request.
+
+- Count tool rounds since the latest HumanMessage
+  rather than across the entire conversation history.
+
+- Count one assistant message containing tool calls
+  and its completed tool responses as one round,
+  regardless of the number of parallel tool calls.
+
+- After four completed tool rounds, invoke the model
+  without bound tools so that it must produce a final
+  response based on the available evidence.
+
+- Add a finalization instruction explaining that the
+  research budget has been exhausted.
+
+- The final response must either provide a justified
+  recommendation or clearly explain which critical
+  information could not be verified.
+
+- Preserve completed tool-call and tool-result pairs
+  in the conversation history.
+
+- Do not remove tool messages or truncate history
+  in a way that creates invalid model inputs.
+
+- Ensure that follow-up questions receive a fresh
+  research budget.
+
+- Keep the existing recursion_limit of 16.
+
+- Preserve the existing two-node StateGraph design,
+  ToolNode, tools_condition, asynchronous execution,
+  MessagesState and InMemorySaver.
+
+- Do not introduce custom agent tools.
+
+## 5. Preserve Experimental Comparability
+
+Keep the original Test 1 user question unchanged.
+
+Keep all other required test prompts unchanged.
+
+Ensure that the improved Test 1 can run with a fresh
+conversation state, without inheriting the failed
+baseline conversation.
+
+Use a new thread ID for the improved Test 1, such as:
+
+test-01-v2
+
+Use the same new thread ID for Test 1B so that
+follow-up memory can be tested correctly.
+
+Use meaningful LangSmith run names that distinguish
+the improved run from the original baseline.
+
+Do not delete or overwrite existing LangSmith traces.
+
+## 6. Documentation
+
+Update EX7/prompt.md.
+
+Preserve the original technical specification and
+development history.
+
+Append this improvement request and document:
+
+- The observed baseline.
+- The specific findings from LangSmith.
+- Why the original stopping instructions were
+  insufficient.
+- The new system prompt instructions.
+- The deterministic research-round safeguard.
+- The two environment corrections.
+- The intended improvement in execution efficiency.
+
+Clearly distinguish the prompt changes from the
+programmatic safeguard.
+
+Do not claim that the improvements have already
+reduced token usage or cost.
+
+Actual post-improvement results will be collected
+after the next live Colab execution.
+
+Do not create traces.md yet.
+
+## 7. Validation
+
+Perform all feasible local validations.
+
+Include offline checks for the research-round safeguard:
+
+- Zero completed tool rounds.
+- One completed tool round.
+- Four completed tool rounds.
+- Multiple parallel tool calls within a single round.
+- A follow-up HumanMessage resetting the round count.
+- Preservation of tool-call and tool-response pairs.
+- Finalization without bound tools after the limit.
+
+Verify notebook structure, Python syntax, tool
+selection consistency, graph structure, secret
+protection and git diff hygiene.
+
+Do not execute paid live model calls.
+
+Do not fabricate test results.
+
+Modify only:
+
+- EX7/Library_Scout.ipynb
+- EX7/prompt.md
+
+Do not commit or push yet.
+
+Report all modifications, validation results and
+remaining live verification requirements.
+
+### Stage 7 implementation notes
+
+The baseline figures above describe the first live run, which reached the recursion limit without a review. The trace shows sustained investigation into release and advisory details and ends with a request for advanced extraction. Execution of that last request was not confirmed. Earlier guidance to stop when evidence was sufficient gave the model neither a concrete round limit nor explicit criteria for escalating extraction.
+
+**Prompt changes.** The system prompt now asks for minimum sufficient evidence, parallel independent requests, at most three Tavily results when supported by the discovered schema, and basic extraction by default. It prioritizes the current release and actionable security evidence, asks the model to reuse verified findings, and directs it to disclose critical gaps and stop when evidence is sufficient.
+
+**Programmatic safeguard.** The agent counts a round only after receiving a response for every call ID in an assistant tool-call message. A new human message resets the budget. After four completed rounds, the same model runs without bound tools and receives an instruction to finalize from available evidence. Tool calls and responses remain in the history. The graph topology and 16-step recursion limit are unchanged.
+
+**Colab environment.** The dependency cell installs Jedi to resolve the observed IPython compatibility issue. The LangSmith configuration now includes the European endpoint while retaining tracing and the library-scout project.
+
+Test 1 and Test 1B share the fresh thread test-01-v2 and have distinct v2 run names. Their questions are unchanged. The goal is to produce a useful final response with less unnecessary research. The next live run will establish whether completion, token use, or cost improved.
