@@ -1137,3 +1137,370 @@ The baseline figures above describe the first live run, which reached the recurs
 **Colab environment.** The dependency cell installs Jedi to resolve the observed IPython compatibility issue. The LangSmith configuration now includes the European endpoint while retaining tracing and the library-scout project.
 
 Test 1 and Test 1B share the fresh thread test-01-v2 and have distinct v2 run names. Their questions are unchanged. The goal is to produce a useful final response with less unnecessary research. The next live run will establish whether completion, token use, or cost improved.
+
+
+# Library Scout – Final Functional Corrections
+
+We have completed the first live execution of all
+required test conversations in Google Colab and
+inspected their actual LangSmith traces.
+
+Continue working inside EX7 on the exercise-7 branch.
+
+Preserve the existing working implementation,
+including the four-round research safeguard,
+conversation memory, graph architecture, MCP tool
+selection and European LangSmith configuration.
+
+## 1. Observed Live Test Results
+
+Test 1 – LangGraph:
+- The improved agent successfully completed the review.
+- It returned Adopt.
+- It reported version 1.2.24 instead of the latest
+  verified version 1.3.3 at the time of testing.
+
+Test 1B – Follow-Up:
+- Successfully preserved conversation history.
+- Correctly compared LangGraph with CrewAI.
+- Both conversations shared test-01-v2.
+
+Test 2 – HTTPX:
+- Correctly identified encode/httpx from the name alone.
+- Incorrectly reported version 0.28.1 instead of 0.29.0
+  at the time of testing.
+- Correctly identified BSD-3-Clause.
+- Incorrectly described BSD-3-Clause as approved.
+- Returned Avoid for an incorrect reason.
+
+Test 3 – libgit2:
+- Correctly identified the disallowed GPLv2 license
+  with a linking exception.
+- Correctly returned Avoid based on company policy.
+- Reported an outdated release, v1.9.2 instead of
+  the verified stable release v1.9.7 at the time
+  of testing.
+- Sources appeared throughout the review instead
+  of in a dedicated final Sources section.
+
+Test 4 – Inaccessible repository:
+- Successfully handled missing repository information.
+- Avoided fabricated information and recommendations.
+
+Test 5 – Out-of-scope request:
+- Correctly declined the unrelated request.
+- One model invocation and zero external tool calls.
+
+The historical version numbers above are evidence
+from the tests. Never hardcode them as answers.
+
+## 2. Improve Latest Release Verification
+
+Update the system prompt and research strategy.
+
+Explicitly distinguish:
+
+- Current execution date.
+- Latest stable published release.
+- Latest release publication date.
+- Minimum acceptable release date.
+
+The cutoff date is exclusively a lower boundary for
+evaluating release recency.
+
+It must never be used as an upper boundary when
+searching for the latest available release.
+
+Required research procedure:
+
+1. Identify the correct repository and primary package.
+
+2. Search for the latest stable published release
+   available as of the current execution date.
+
+3. Prefer authoritative sources:
+   - Official GitHub Releases pages.
+   - Official project release pages.
+   - PyPI release history for Python packages.
+   - Other relevant official package registries.
+
+4. Use the existing Tavily MCP tools to retrieve
+   current release information.
+
+5. Prefer targeted extraction of official release
+   pages when search snippets may be outdated.
+
+6. Distinguish the primary library from auxiliary
+   packages, SDKs, plugins and unrelated monorepo
+   components.
+
+7. Distinguish stable releases from prereleases.
+   Clearly report relevant prereleases separately
+   when necessary.
+
+8. Verify the latest release date before applying
+   the 12-month business rule.
+
+9. When reliable sources disagree, investigate within
+   the existing research budget and explain unresolved
+   uncertainty.
+
+10. Never present an older release as the latest simply
+    because its information is easier to retrieve.
+
+Do not add new external tools, use direct HTTP requests
+or bypass the existing MCP integration.
+
+## 3. Strengthen License Policy Enforcement
+
+The company permits exactly two license identifiers:
+
+- MIT
+- Apache-2.0
+
+Explicitly state that other permissive licenses,
+including BSD-2-Clause, BSD-3-Clause and ISC, are
+not approved under this specific company policy.
+
+Copyleft licenses and licenses with linking exceptions
+are also outside the approved set unless verified
+evidence establishes an approved licensing alternative
+consistent with the policy.
+
+Implement a deterministic internal validation mechanism
+for verified license classification.
+
+Requirements:
+
+- Use structured and normalized license information.
+- Apply exact matching for approved license identifiers.
+- Do not rely on ambiguous substring matching.
+- Distinguish an unknown license from a verified
+  disallowed license.
+- Handle ambiguous or multiple licenses conservatively.
+- Prevent a verified disallowed license from being
+  described as approved.
+- Ensure the final verdict and explanation agree with
+  the verified license classification.
+- Preserve the priority of Avoid over Try first.
+- Do not silently rewrite a verdict while leaving
+  a contradictory explanation.
+
+Any internal validation must remain part of the
+application logic and must not be exposed as a
+custom agent tool.
+
+Preserve the two-node StateGraph architecture.
+
+Avoid unnecessary additional model calls.
+
+If reliable structured validation requires changes
+to the response generation approach, explain the
+implementation clearly.
+
+## 4. Standardize Complete Review Formatting
+
+Every complete review must follow this structure:
+
+[Adopt / Avoid / Try first]
+
+Repository:
+Overview:
+Architecture:
+Release and maintenance:
+Security:
+License:
+Reason:
+Sources:
+
+Requirements:
+
+- Verdict on the first line.
+- Maximum 200 words, including source labels.
+- All supporting links collected in the final
+  Sources section.
+- Avoid inline citations scattered throughout
+  the review.
+- Preserve accurate source URLs obtained from
+  the MCP tool results.
+- Never fabricate sources.
+- Ensure the explanation matches the verdict.
+
+Keep focused follow-up answers concise.
+
+Preserve appropriate behavior for inaccessible
+repositories and out-of-scope questions.
+
+Do not force a verdict for requests with insufficient
+evidence.
+
+Add a lightweight validation of the complete review
+word count and format.
+
+Do not blindly truncate the answer or remove required
+sources to satisfy the word limit.
+
+## 5. Improve LangSmith Trace Completion
+
+During live testing, the final root trace output was
+sometimes unavailable until the following command
+was executed manually:
+
+trace_client.flush()
+
+Integrate trace flushing into the existing conversation
+execution helper.
+
+Ensure pending traces are flushed after successful
+and unsuccessful executions.
+
+Use appropriate exception handling so a tracing
+failure does not discard a valid agent response.
+
+Preserve:
+
+- European endpoint configuration.
+- library-scout project name.
+- Thread metadata.
+- Test identifiers.
+- Credential redaction.
+- Existing tracing behavior.
+
+## 6. Clean Notebook Output
+
+During Test 1B, DeepWiki printed an informational
+processing message in the notebook output.
+
+Suppress unnecessary MCP informational progress logs
+where possible.
+
+Preserve useful warnings, errors and LangSmith traces.
+
+Do not globally suppress all diagnostics.
+
+## 7. Preserve Experimental Evidence
+
+Do not delete or modify previous LangSmith traces.
+
+Preserve all original test questions.
+
+For the final verification, use fresh conversation
+identifiers so that previous test history does not
+influence the results.
+
+Suggested thread IDs:
+
+- Test 1: test-01-v3
+- Test 1B: test-01-v3
+- Test 2: test-02-v3
+- Test 3: test-03-v3
+- Test 4: test-04-v3
+- Test 5: test-05-v3
+
+Test 1 and Test 1B must continue sharing the same
+thread and compiled graph instance.
+
+Use meaningful v3 LangSmith run names.
+
+## 8. Update prompt.md
+
+Preserve the original technical specification and
+existing development history.
+
+Append the new correction requirements and document
+the actual reasons for the changes.
+
+Also record the previously measured improvement:
+
+Initial failed Test 1:
+- 8 observed model invocations.
+- At least 19 observed tool calls.
+- 332.9K total tokens.
+- $0.0118 reported model cost.
+- No completed review.
+
+Improved Test 1 v2:
+- 4 model invocations.
+- 12 tool calls.
+- 3 tool-execution rounds.
+- 45.59K total tokens.
+- $0.0040 reported model cost.
+- Successfully completed review.
+
+Observed improvements:
+- Approximately 86.3% fewer total tokens.
+- Approximately 66.1% lower reported model cost.
+
+Explicitly acknowledge that the improved review
+still contained outdated release information.
+
+Do not claim that the new v3 corrections have
+already passed live testing.
+
+## 9. Required Offline Validation
+
+Perform feasible offline tests for:
+
+- MIT approval.
+- Apache-2.0 approval.
+- BSD-3-Clause rejection.
+- GPL rejection.
+- GPL with linking exception rejection.
+- Unknown license handling.
+- Avoid precedence over Try first.
+- Release cutoff boundary.
+- Recent versus outdated releases.
+- Correct separation of stable and prerelease versions.
+- Four-round research safeguard.
+- Follow-up research budget reset.
+- Response format and word count validation.
+- Trace flushing behavior.
+- Preservation of the existing graph architecture.
+
+Validate notebook structure and Python syntax.
+
+Verify that the existing four selected tools remain
+the only MCP tools available to the agent.
+
+Perform credential checks and git diff checks.
+
+Clearly distinguish static validation, offline tests
+and checks requiring live Colab execution.
+
+## 10. Restrictions
+
+Modify only:
+
+- EX7/Library_Scout.ipynb
+- EX7/prompt.md
+
+Do not create traces.md yet.
+
+Do not modify previous exercises.
+
+Do not hardcode answers for any test scenario.
+
+Do not fabricate execution outputs or live test results.
+
+Do not execute paid live model calls.
+
+Do not commit or push yet.
+
+At completion, report:
+
+1. All implemented corrections.
+2. How license validation works.
+3. How release verification was improved.
+4. Local validation results.
+5. Any technical limitations.
+6. Instructions for final live Colab verification.
+
+## Final correction implementation notes
+
+The v2 trace completed the review and reduced reported tokens from 332.9K to 45.59K (approximately 86.3%) and reported model cost from $0.0118 to $0.0040 (approximately 66.1%). The LangGraph run returned Adopt and reported outdated release information. HTTPX exposed a license-policy error as well as stale release information. libgit2 exposed stale release information and misplaced source links. The versions in the request are historical observations.
+
+The v3 prompt separates the current execution date from the minimum acceptable release date. It directs research to the primary package and its newest stable publication, with targeted extraction from official release pages when search snippets may be stale. The application rejects prereleases and future publication dates in stable release fields and uses the cutoff only after a stable release is identified.
+
+Final turns now carry a JSON evidence object. The renderer checks evidence URLs against tool messages, matches normalized license identifiers exactly, and builds the verdict and reason together with Avoid precedence. Clear OR alternatives can qualify when an approved option is documented. Ambiguous or unverified licensing is withheld from classification. The model still interprets source contents. The formatter checks required sections and the word limit without truncating or making a repair call.
+
+The notebook attempts to flush LangSmith on both success and failure. The executable MCP clients omit informational and progress notifications, while warning and error notifications remain available. The same four MCP tools, graph and four-round budget remain in place. Fresh v3 threads isolate the new scenarios from prior traces. Live v3 results remain pending.
