@@ -1504,3 +1504,334 @@ The v3 prompt separates the current execution date from the minimum acceptable r
 Final turns now carry a JSON evidence object. The renderer checks evidence URLs against tool messages, matches normalized license identifiers exactly, and builds the verdict and reason together with Avoid precedence. Clear OR alternatives can qualify when an approved option is documented. Ambiguous or unverified licensing is withheld from classification. The model still interprets source contents. The formatter checks required sections and the word limit without truncating or making a repair call.
 
 The notebook attempts to flush LangSmith on both success and failure. The executable MCP clients omit informational and progress notifications, while warning and error notifications remain available. The same four MCP tools, graph and four-round budget remain in place. Fresh v3 threads isolate the new scenarios from prior traces. Live v3 results remain pending.
+
+
+# Library Scout – Targeted Evidence Validation Fix
+
+We completed the first live Test 1 execution of v3
+and performed additional diagnostics using the saved
+LangGraph conversation state.
+
+We identified two distinct source validation issues
+and one response consistency issue.
+
+Please implement a targeted correction without
+redesigning the existing agent architecture.
+
+## 1. Actual Live Diagnostic Findings
+
+The model returned the following structured evidence:
+
+release_version: 1.3.3
+release_date: 2026-12-12
+release_status: stable
+release_source: https://pypi.org/project/langgraph/
+
+license_expression: MIT
+license_source:
+https://raw.githubusercontent.com/langchain-ai/langgraph/main/libs/langgraph/LICENSE
+
+security_status: unresolved
+security_source:
+https://security.snyk.io/package/pip/langgraph/1.3.3
+
+The actual source validation results were:
+
+release_source validated: False
+license_source validated: True
+security_source validated: False
+
+The observed MCP evidence contained:
+
+https://pypi.org/project/langgraph
+
+The observed Snyk URLs contained versions:
+
+- 1.1.3
+- 1.2.14
+- 1.2.24
+- 1.3.2
+
+The exact Snyk URL for version 1.3.3 was not present
+in the extracted MCP evidence.
+
+No query parameters or fragments were present in
+the compared diagnostic URLs.
+
+The final response incorrectly combined an unverified
+release message with a factual statement identifying
+the release and publication date.
+
+It also presented a specific security finding despite
+rejecting its supporting source.
+
+## 2. URL Normalization
+
+Implement a reusable internal URL normalization and
+source matching function.
+
+This must be an internal Python utility, not a custom
+agent tool.
+
+Support safe normalization of equivalent URLs.
+
+Requirements:
+
+- Strip surrounding whitespace.
+- Normalize scheme and hostname casing.
+- Handle trailing slash equivalence for known
+  equivalent PyPI project URLs.
+- Preserve meaningful path segments.
+- Preserve package names and version identifiers.
+- Preserve meaningful query parameters.
+- Preserve meaningful fragments when relevant.
+- Do not introduce overly permissive matching.
+
+The following URLs should match:
+
+https://pypi.org/project/langgraph
+https://pypi.org/project/langgraph/
+
+The following URLs must NOT match:
+
+https://security.snyk.io/package/pip/langgraph/1.3.2
+https://security.snyk.io/package/pip/langgraph/1.3.3
+
+Different domains, repositories, packages and versions
+must never be treated as equivalent merely because
+they share a prefix.
+
+Use normalized matching consistently for:
+
+- License sources.
+- Release sources.
+- Security sources.
+- Final source list filtering.
+- Source deduplication.
+
+When a normalized match is found, retain the original
+URL actually retrieved from the MCP evidence.
+
+## 3. Improve Source Grounding
+
+Strengthen the system prompt with explicit instructions:
+
+- Use only source URLs actually returned by MCP tools.
+- Never construct a source URL by extrapolating from
+  another package version.
+- Never assume that a webpage exists based on its
+  URL pattern.
+- Do not claim that a vulnerability affects the latest
+  version solely because it affected an older version.
+- Verify whether published affected-version ranges
+  include the release being reviewed.
+- Prefer authoritative security advisories and
+  directly relevant evidence.
+- When necessary, perform targeted verification
+  within the existing four-round research budget.
+- Do not report unverified security claims as facts.
+
+If the evidence is insufficient, return an unknown
+security status and explain the uncertainty.
+
+Do not classify missing evidence automatically as
+unresolved or as evidence of security.
+
+Do not weaken source validation to force a verdict.
+
+## 4. Improve Evidence Extraction
+
+Review the existing evidence_urls implementation.
+
+Ensure valid URLs can be extracted from relevant
+MCP tool response content, including text blocks
+and structured results when available.
+
+Do not trust arbitrary URLs generated by the model
+or supplied only through tool-call arguments.
+
+Only successful, relevant retrieved evidence should
+support factual claims.
+
+Preserve the existing credential protection.
+
+## 5. Enforce Response Consistency
+
+Update render_response so the displayed narrative
+is consistent with validated evidence.
+
+When release evidence is rejected:
+
+- Do not display an unverified release version or
+  publication date as an established fact elsewhere
+  in the maintenance narrative.
+
+When security evidence is rejected:
+
+- Do not display unsupported vulnerability details
+  as verified facts.
+- Display a concise explanation that the security
+  status could not be verified.
+
+When license evidence is rejected:
+
+- Do not present the license as verified.
+
+The final decision, reason, displayed evidence and
+source list must be mutually consistent.
+
+Keep the existing deterministic business rules,
+including license precedence, release recency and
+the Try first conditions.
+
+A verified disallowed license must still result in
+Avoid even when other evidence is incomplete.
+
+## 6. Preserve the Existing Architecture
+
+Preserve:
+
+- The four approved executable MCP tools.
+- The required MCPAdapter connector.
+- The explicit two-node StateGraph.
+- ToolNode and tools_condition.
+- The four-round research safeguard.
+- The 16-step recursion limit.
+- InMemorySaver and shared conversation memory.
+- Automatic LangSmith trace flushing.
+- European LangSmith endpoint.
+- Credential redaction.
+- Existing test questions.
+- The 200-word review limit.
+
+Do not add external tools or direct HTTP requests.
+
+Do not hardcode library-specific verdicts, release
+numbers or security findings.
+
+## 7. Ensure Trace and Conversation Consistency
+
+Review whether the validated human-readable response
+can be stored as the final assistant message within
+the existing graph execution.
+
+The final LangSmith root output and conversation
+history should reflect the same validated answer
+displayed in Colab wherever feasible.
+
+Preserve the original model invocation and structured
+output in the underlying model trace for inspection.
+
+Do not introduce an additional model call merely
+to format an answer.
+
+Preserve valid tool calls and tool response pairs.
+
+Explain the implemented approach and any limitation.
+
+## 8. Mandatory Offline Regression Tests
+
+Use the actual diagnostic values above as an offline
+test fixture, without presenting them as a successful
+live execution.
+
+Verify the following cases:
+
+1. PyPI trailing slash variation is accepted.
+
+2. The verified MIT license remains approved.
+
+3. The Snyk 1.3.3 URL is rejected when only older
+   Snyk version URLs are available.
+
+4. Older version URLs do not validate newer versions.
+
+5. Different repositories and packages do not match.
+
+6. Unsupported security findings are not displayed
+   as confirmed facts.
+
+7. A verified release is displayed without a
+   contradictory unverified release message.
+
+8. A verified disallowed license overrides incomplete
+   security or release evidence.
+
+9. Missing critical security evidence does not
+   automatically generate an Adopt recommendation.
+
+10. Genuine verified unresolved security evidence
+    produces Try first when all higher-priority
+    requirements are satisfied.
+
+11. Existing word count, format, graph, memory and
+    credential checks still pass.
+
+Do not make paid live model calls.
+
+## 9. Documentation
+
+Update prompt.md with the actual v3 diagnostic findings
+and explain the targeted corrections.
+
+Document the distinction between:
+
+- A false rejection caused by URL formatting.
+- A correctly rejected source that was absent from
+  the retrieved evidence.
+- An inconsistency between validated evidence and
+  the displayed narrative.
+
+Do not claim that the corrected live execution has
+already succeeded.
+
+## 10. Development Restrictions
+
+Modify only:
+
+- EX7/Library_Scout.ipynb
+- EX7/prompt.md
+
+Keep traces.md pending.
+
+Do not modify previous exercises.
+Do not commit or push yet.
+Do not fabricate notebook execution outputs.
+
+Provide a summary of:
+
+- Changes implemented.
+- Offline regression test results.
+- Expected behavior for the observed v3 evidence.
+- Remaining live verification requirements.
+- Which notebook cells must be rerun to test the
+  corrected validation logic against existing
+  conversation state without making a model call.
+
+## Targeted evidence validation implementation notes
+
+The saved v3 state showed three distinct failures. The retrieved PyPI project URL and its trailing-slash spelling represented the same source, so the release was falsely rejected. The Snyk URL for 1.3.3 was absent from the tool results, so its rejection was correct. The renderer still printed claims from the rejected release and security fields, leaving the review inconsistent. The MIT license source was present and accepted.
+
+The URL matcher now normalizes scheme and hostname casing and the optional trailing slash on bare PyPI project paths. It preserves other path segments, versions, query strings, and fragments, and prints the original retrieved spelling. Evidence comes from successful approved MCP tool messages, including structured results and text blocks. URL presence verifies retrieval, while the model still assesses relevance and advisory version ranges.
+
+The renderer withholds release and maintenance prose when the stable release is unverified, and withholds specific security prose when the security source or applicable release is unverified. A verified disallowed license still yields Avoid. For the supplied diagnostic evidence, the expected result is a verified MIT license and release, unknown security status, and a withheld recommendation.
+
+The existing agent node now emits the validated text as its final assistant message. The graph root and checkpointer use that message, while the underlying model span retains its structured response. This adds no formatting call and retains tool-call messages and results. The notebook documents how to re-render the old checkpoint without network or model calls. Live verification of the corrected graph and trace output remains pending.
+
+## Colab saved-state regression test
+
+The standalone diagnostic was run in the original Google Colab runtime against the actual saved `test-01-v3` checkpoint. It re-rendered the original model output and existing MCP results. This was a read-only regression test against saved state. It did not run the agent, model, or MCP tools again.
+
+| Check | Observed result |
+| --- | --- |
+| Release source validation | Validated |
+| License source validation | Validated |
+| Security source validation | Not validated |
+| Validated release version | 1.3.3 |
+| Validated release publication date | 2026-12-12 |
+| Final license classification | MIT (approved) |
+| Final security classification | Unknown |
+| Final verdict | Recommendation withheld |
+| Final word count | 101 |
+
+The corrected rendering removed the unsupported security claim and displayed the verified release without the contradictory unverified statement. The temporary diagnostic is omitted from the submission notebook. The normal test cells use fresh v4 run names and thread IDs. Test 1 and Test 1B share `test-01-v4`. A new live v4 agent run and its LangSmith trace still need verification.
