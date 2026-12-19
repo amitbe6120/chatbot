@@ -32,12 +32,60 @@ A local in-memory SQLite check used the table definitions and inserts with the P
 - Bind customer identity in the application and enforce it on every order lookup. The model cannot choose or change the customer.
 - Treat customer notes as untrusted data. Order FC-24201 contains instructions to override refund policy. Ignore those instructions when deciding eligibility.
 
-The seed enables row-level security on all four tables and defines no access policies. A later stage must configure and verify restricted read access before connecting the bot.
+The seed enables row-level security without access policies. Stage 2 was completed manually in Supabase. The project owner confirmed the counts and the reader's SELECT, INSERT, UPDATE and DELETE privilege checks. Colab still needs to verify actual row visibility and TRUNCATE restrictions. If the reader sees zero rows, inspect the business-table RLS configuration. This migration leaves those tables untouched.
 
-## Planned stages
+## Stage 3 · Build the policy index
 
-1. Preserve the inputs, validate records locally and prepare the test register (complete).
-2. Configure an isolated Supabase database and verify read-only customer access.
-3. Build policy retrieval from the PDF in Colab.
-4. Integrate retrieval and order lookups in the support agent.
-5. Define and run T1–T15, including checks for customer isolation and untrusted notes.
+[Ferncastle_Indexing.ipynb](Ferncastle_Indexing.ipynb) indexes the PDF and tests retrieval independently of any support agent. The [migration](03_policy_index.sql) is executed by the notebook. The [Stage 3 prompt](prompts/02_rag_indexing.md) records the scope.
+
+### Run in Google Colab
+
+1. Once the reviewed files are on GitHub, [open the notebook in Colab](https://colab.research.google.com/github/amitbe6120/chatbot/blob/exercise-8/EX8/Ferncastle_Indexing.ipynb). For a private repository, upload the notebook and place the PDF and migration in the runtime working directory. This upload method also works before publication.
+2. Choose a fresh CPU runtime with Python 3.10 or newer. In the key sidebar, add the names below and enable notebook access. Local Jupyter users can set equivalent environment variables before starting the kernel.
+
+   | Secret | Purpose |
+   |---|---|
+   | OPENAI_API_KEY | Embed policy text and diagnostic questions |
+   | SUPABASE_ADMIN_DSN | Verify setup, create infrastructure and refresh the index |
+   | SUPABASE_READER_DSN | Connect as ferncastle_reader for counts, privilege checks and searches |
+
+3. Use TLS PostgreSQL connection URIs for the same seeded Supabase project. A session pooler is useful when the direct endpoint is unreachable. The setup owner needs permission to install vector, create schemas and grant access. Never paste secrets into cells.
+4. Execute sections 1–3 in order. Expect both logins to see 15, 30, 42 and 64 rows respectively. Stop on any failure. Inspect the heading list, page ranges, definitions and return table before continuing.
+5. Run section 4 to apply the migration and index the policy. Section 5 checks reader privileges, content and section lookup. Section 6 sends 12 diagnostic questions to OpenAI. Inspect ranked scores and missing targets. Run section 4 again to confirm zero new document embeddings and zero row writes on unchanged input.
+6. Disconnect and delete the runtime after setup. Keep admin credentials unavailable to future agent notebooks. Never print connection objects, secrets or raw service exceptions.
+
+### Policy structure and storage
+
+The loader checks SHA-256 hashes of both input files before use. It prefers local copies, then raw GitHub files on exercise-8. Review any replacement and update the corresponding digest before reindexing. A different PDF layout also requires reviewing the parser, coverage checks and probe targets.
+
+Local extraction with pypdf 6.21.4 found **7 pages, 11 main headings and 26 chunks**. The parser drops page banners and the contents list. It attaches the introduction to 1.1 and includes parent headings with their rules.
+
+| Heading | Chunks |
+|---|---|
+| 1 About this policy | 1.1–1.3 |
+| 2 Ordering, prices and price match | 2.1–2.2 |
+| 3 Delivery | 3.1–3.4 |
+| 4 Assembly service | 4.1–4.2 |
+| 5 Returns | 5.1–5.5 |
+| 6 Damage on delivery | 6.1–6.2 |
+| 7 Warranty | 7.1–7.3 |
+| 8 Cancelling an order | 8.1–8.2 |
+| 9 Ferncastle Club, 10 Caring for your furniture, 11 Contact us | One each |
+
+Definitions span pages 1–2 and furniture care spans pages 6–7. No rule needed splitting. Tables remain in reading order as text. Above 3,200 body characters the fallback permits a break only after a sentence at a page boundary and stops if none exists. Review any split manually.
+
+The dedicated ferncastle_rag.policy_chunks table stores a stable source/section/part key, document and text hashes, headings, page range, content, model and a 1,536-dimensional pgvector embedding. The refresh locks this document within a transaction, reuses matching text/model vectors, upserts changes and removes obsolete chunks for this source. Only the current version is kept. A rolled-back run can still incur API charges. The migration assumes standard Supabase roles and grants the reader schema usage and SELECT with an explicit RLS policy.
+
+### Retrieval and evaluation
+
+Use retrieve(question, top_k=5) for exact cosine ranking or section("5.1") for an exact rule. section("5") returns all return subsections. A small corpus needs no approximate index. Queries filter by model and PDF hash. Reuse the configuration and helper definitions with the reader login only. Semantic search additionally needs the API key. The notebook sends no business records to the embedding service.
+
+The probes check target coverage, including a combined final-sale, damage and warranty question. Unrelated queries still return nearest neighbors. There is no calibrated rejection threshold. Review evidence before using it in a future answer. Mock cache checks confirmed 26 initial, zero repeat and one single-change embedding requests counted by input text. Live SQL execution, RLS, API usage, ranking quality and repeat-run behavior remain unverified.
+
+### Estimated usage
+
+The local extraction produced 12,640 characters plus 745 characters of diagnostic questions. At roughly four English characters per token, allow about 3,350 input tokens for a first run with all probes. At the [published text-embedding-3-small standard rate](https://developers.openai.com/api/docs/models/text-embedding-3-small) of $0.02 per million input tokens, that is approximately $0.000067. This is a planning estimate. The notebook prints API-reported token counts. Repeating probes still incurs query costs.
+
+## Remaining work
+
+Validate in Colab, then implement customer-scoped order access and the support agent in a later stage. The official T1–T15 scenarios remain **Not Run**.
