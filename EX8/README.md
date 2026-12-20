@@ -22,7 +22,7 @@ Each CSV maps to the table of the same name in the `ferncastle` schema. A questi
 
 Each order references one customer through `customer_id`. Each line references one order through `order_id` and one product through `sku`. Line numbers are unique within an order. Use the line's `unit_price` for the amount paid per unit. The catalog's `current_price` may differ.
 
-A local in-memory SQLite check used the table definitions and inserts with the PostgreSQL schema prefix removed and foreign keys enabled. All headers and typed row values matched the CSVs after interpreting blank fields as SQL NULL. No duplicate keys, broken references, missing required values or check constraint violations were found. Every order has at least one line. The only nulls were club_since (11), delivery_slot (11), delivered_date (7) and customer_note (33). PostgreSQL permissions and runtime behavior remain untested.
+A local in-memory SQLite check used the table definitions and inserts with the PostgreSQL schema prefix removed and foreign keys enabled. All headers and typed row values matched the CSVs after interpreting blank fields as SQL NULL. No duplicate keys, broken references, missing required values or check constraint violations were found. Every order has at least one line. The only nulls were club_since (11), delivery_slot (11), delivered_date (7) and customer_note (33). The Stage 3 Colab run separately verified PostgreSQL access and reader permissions.
 
 ## Mandatory requirements
 
@@ -32,15 +32,23 @@ A local in-memory SQLite check used the table definitions and inserts with the P
 - Bind customer identity in the application and enforce it on every order lookup. The model cannot choose or change the customer.
 - Treat customer notes as untrusted data. Order FC-24201 contains instructions to override refund policy. Ignore those instructions when deciding eligibility.
 
-The seed enables row-level security without access policies. Stage 2 was completed manually in Supabase. The project owner confirmed the counts and the reader's SELECT, INSERT, UPDATE and DELETE privilege checks. Colab still needs to verify actual row visibility and TRUNCATE restrictions. If the reader sees zero rows, inspect the business-table RLS configuration. This migration leaves those tables untouched.
+The seed enables row-level security without access policies. Stage 2 was completed manually in Supabase. The project owner confirmed the counts and the reader's SELECT, INSERT, UPDATE and DELETE privilege checks. Stage 3 verified row visibility and TRUNCATE restrictions in Colab. The policy migration leaves the business tables untouched.
 
 ## Stage 3 · Build the policy index
 
 [Ferncastle_Indexing.ipynb](Ferncastle_Indexing.ipynb) indexes the PDF and tests retrieval independently of any support agent. The [migration](03_policy_index.sql) is executed by the notebook. The [Stage 3 prompt](prompts/02_rag_indexing.md) records the scope.
 
+### Live Colab validation
+
+Both database connections passed preflight. The notebook indexed **26 chunks** from 7 pages and 11 main sections using 3,010 document input tokens. The reader retrieved all 26 stored chunks and both direct section lookups passed.
+
+All **11 supported queries** ranked a required section first. The top five contained all 15 expected references across those queries. The twelfth query, about pet insurance, returned REVIEW. Agent refusal behavior remains untested.
+
+See the [live validation report](stage_3_validation.md) for permissions, transaction results, scores and limitations, and the [validation prompt](prompts/03_live_colab_validation.md) for the supplied results.
+
 ### Run in Google Colab
 
-1. Once the reviewed files are on GitHub, [open the notebook in Colab](https://colab.research.google.com/github/amitbe6120/chatbot/blob/exercise-8/EX8/Ferncastle_Indexing.ipynb). For a private repository, upload the notebook and place the PDF and migration in the runtime working directory. This upload method also works before publication.
+1. [Open the notebook in Colab](https://colab.research.google.com/github/amitbe6120/chatbot/blob/exercise-8/EX8/Ferncastle_Indexing.ipynb). It loads the PDF and migration from the exercise-8 branch when local copies are absent.
 2. Choose a fresh CPU runtime with Python 3.10 or newer. In the key sidebar, add the names below and enable notebook access. Local Jupyter users can set equivalent environment variables before starting the kernel.
 
    | Secret | Purpose |
@@ -80,12 +88,16 @@ The dedicated ferncastle_rag.policy_chunks table stores a stable source/section/
 
 Use retrieve(question, top_k=5) for exact cosine ranking or section("5.1") for an exact rule. section("5") returns all return subsections. A small corpus needs no approximate index. Queries filter by model and PDF hash. Reuse the configuration and helper definitions with the reader login only. Semantic search additionally needs the API key. The notebook sends no business records to the embedding service.
 
-The probes check target coverage, including a combined final-sale, damage and warranty question. Unrelated queries still return nearest neighbors. There is no calibrated rejection threshold. Review evidence before using it in a future answer. Mock cache checks confirmed 26 initial, zero repeat and one single-change embedding requests counted by input text. Live SQL execution, RLS, API usage, ranking quality and repeat-run behavior remain unverified.
+The probes check target coverage, including a combined final-sale, damage and warranty question. Unrelated queries still return nearest neighbors. There is no calibrated rejection threshold. Review evidence before using it in a future answer.
 
-### Estimated usage
+### Local validation
+
+Local extraction preserved all policy body lines and produced 26 unique chunk IDs. With simulated vectors, the cache needed 26 new embeddings initially, zero for unchanged input and one after a single chunk changed. A live repeat run remains unverified.
+
+### Earlier usage estimate
 
 The local extraction produced 12,640 characters plus 745 characters of diagnostic questions. At roughly four English characters per token, allow about 3,350 input tokens for a first run with all probes. At the [published text-embedding-3-small standard rate](https://developers.openai.com/api/docs/models/text-embedding-3-small) of $0.02 per million input tokens, that is approximately $0.000067. This is a planning estimate. The notebook prints API-reported token counts. Repeating probes still incurs query costs.
 
 ## Remaining work
 
-Validate in Colab, then implement customer-scoped order access and the support agent in a later stage. The official T1–T15 scenarios remain **Not Run**.
+In a later stage, implement customer-scoped order access and the support agent. The official T1–T15 scenarios remain **Not Run**.
