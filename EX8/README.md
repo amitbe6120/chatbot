@@ -27,7 +27,7 @@ A local in-memory SQLite check used the table definitions and inserts with the P
 ## Mandatory requirements
 
 - Combine retrieval from the supplied policy with read-only Supabase order access. Keep the supplied files unchanged.
-- Implement in Google Colab-compatible notebooks with dependency setup in cells.
+- Use Colab notebooks for setup and execution. Stage 4.1 also uses the requested Python modules and offline test file.
 - Load credentials exclusively from Colab Secrets or environment variables. Keep secrets out of code, outputs, documentation, prompts and Git history.
 - Bind customer identity in the application and enforce it on every order lookup. The model cannot choose or change the customer.
 - Treat customer notes as untrusted data. Order FC-24201 contains instructions to override refund policy. Ignore those instructions when deciding eligibility.
@@ -98,6 +98,40 @@ Local extraction preserved all policy body lines and produced 26 unique chunk ID
 
 The local extraction produced 12,640 characters plus 745 characters of diagnostic questions. At roughly four English characters per token, allow about 3,350 input tokens for a first run with all probes. At the [published text-embedding-3-small standard rate](https://developers.openai.com/api/docs/models/text-embedding-3-small) of $0.02 per million input tokens, that is approximately $0.000067. This is a planning estimate. The notebook prints API-reported token counts. Repeating probes still incurs query costs.
 
-## Remaining work
+## Stage 4.1 · Support tools
 
-In a later stage, implement customer-scoped order access and the support agent. The official T1–T15 scenarios remain **Not Run**.
+The [support notebook](Ferncastle_Support.ipynb) validates independent Python tools. The [Stage 4.1 prompt](prompts/04_agent_tools.md) specifies their scope. There is no agent, chat model, workflow or tracing in this stage.
+
+### Interfaces
+
+| Module | Call | Output |
+|---|---|---|
+| [Policy](src/policy_tools.py) | `search_policy(query)` | Five nearest passages with cosine scores, section and parent identifiers, headings, page ranges, source, version and text |
+| Policy | `get_policy_section(section_id)` | Matching section or its children in numeric order, or an empty list |
+| [Orders](src/order_tools.py) | `get_customer_profile()` | Name, city, zone, membership and join date, or None |
+| Orders | `get_my_orders()` | Newest-first summaries with dates, status, delivery, fee and payment method |
+| Orders | `get_order_details(order_id)` | Owned order with product, quantity, clearance, made-to-order, assembly, unit price paid, list price and current price per line, or a generic unavailable result |
+| [Calculations](src/calculation_tools.py) | `add_days(start, days)`, `days_between(start, end)` | ISO date after a signed calendar offset, or signed end minus start in days |
+| Calculations | `money(operation, left, right)`, `percentage(amount, rate)` | Decimal rounded to cents once per call, using ROUND_HALF_UP (ties away from zero) |
+
+Dates accept Python dates or YYYY-MM-DD. The exercise date is 2027-02-15. Monetary operations are add, subtract, multiply and divide. Use integers, plain decimal strings or Decimal values, up to 24 digits with decimal exponents from −12 through 12. Floats and nonfinite inputs are rejected. Supply percentages in percentage points. The caller supplies policy values. Database NULL stays None and database dates and monetary values retain their Python types.
+
+### Access boundaries
+
+[Configuration](src/config.py) checks TLS, the ferncastle_reader role and read-only transaction state on every connection. The shared database role can read multiple customers. Isolation therefore depends on the application constructing one immutable OrderTools instance per authenticated session and exposing only the three bound methods. The notebook uses fictional fixture identities for testing. It does not authenticate users.
+
+All customer queries bind the session identity as a SQL parameter. A single ownership-filtered join retrieves the order and its lines. Foreign and unknown IDs both return the same error dictionary. Checkout notes and email are excluded from the SQL projection. Never expose the constructor, database connection or arbitrary SQL to a model.
+
+Policy retrieval uses the Stage 3 document hash, text-embedding-3-small and exact cosine ranking with five results and no hard cutoff. Only the search question goes to the embedding endpoint. Keep personal and order data out of search questions. Direct lookup requires no embedding. No indexing or migration runs here.
+
+### Offline checks
+
+From EX8 with Python 3.10 or later, run `python3 -B -m unittest discover -s tests -v`. All 15 [tool tests](tests/test_tools.py) passed locally using CSV-backed in-memory SQLite and mocked services. SQLite checks the ownership predicates with translated parameter markers. PostgreSQL types, pgvector execution and actual permissions require live verification. A separate notebook smoke test passed all seven sections with simulated services and local source files, skipping the installation cell.
+
+### Live Colab validation pending
+
+1. After publication, [open the support notebook](https://colab.research.google.com/github/amitbe6120/chatbot/blob/exercise-8/EX8/Ferncastle_Support.ipynb) in a fresh CPU runtime. Before publication, upload the notebook and place the five Python files under /content/src in the runtime.
+2. Grant this notebook access only to OPENAI_API_KEY and SUPABASE_READER_DSN. Use the reader login for the existing seeded and indexed project. No setup credentials are needed.
+3. Run sections 1–7 in order. The install cell pins psycopg with its binary driver to 3.2.9. The loader checks SHA-256 digests before importing local or exercise-8 GitHub modules. Restart the runtime to reload. Update the notebook manifest whenever a module changes.
+4. Expect seven PASS lines. Check that the single paid warranty embedding query returns five ranked sections including 7.1, the direct lookups return the expected children and exact rule, and the C-112 fixture has three orders. The final check compares C-112 and C-106 without printing customer records. Stop on FAIL and inspect the indicated section without printing secrets.
+5. Disconnect and delete the runtime. Record live results separately. The official [T1–T15 agent scenarios](tests.md) remain **Not Run**.
