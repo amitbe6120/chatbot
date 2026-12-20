@@ -100,6 +100,16 @@ The local extraction produced 12,640 characters plus 745 characters of diagnosti
 
 ## Stage 4.1 · Support tools
 
+**Implementation and live Colab validation complete.** All 7 live sections passed, including reader security, policy retrieval, customer isolation and calculations. The warranty query ranked section 7.1 first with a cosine similarity of 0.7149, consistent with Stage 3.
+
+| Validation scope | Result |
+|---|---|
+| Offline automated tool tests | 15/15 passed |
+| Live Colab notebook sections | 7/7 passed |
+| [Official agent scenarios T1–T15](tests.md) | 15 Not Run |
+
+The [live validation report](stage_4_1_validation.md) includes the [supplied outputs](prompts/05_live_tool_validation.md) and test limits. Agent reasoning, policy application, citations, refusal behavior and LangSmith tracing remain unvalidated.
+
 The [support notebook](Ferncastle_Support.ipynb) validates independent Python tools. The [Stage 4.1 prompt](prompts/04_agent_tools.md) specifies their scope. There is no agent, chat model, workflow or tracing in this stage.
 
 ### Interfaces
@@ -126,11 +136,11 @@ Policy retrieval uses the Stage 3 document hash, text-embedding-3-small and exac
 
 ### Offline checks
 
-From EX8 with Python 3.10 or later, run `python3 -B -m unittest discover -s tests -v`. All 15 [tool tests](tests/test_tools.py) passed locally using CSV-backed in-memory SQLite and mocked services. SQLite checks the ownership predicates with translated parameter markers. PostgreSQL types, pgvector execution and actual permissions require live verification. A separate notebook smoke test passed all seven sections with simulated services and local source files, skipping the installation cell.
+From EX8 with Python 3.10 or later, run `python3 -B -m unittest discover -s tests -v`. All 15 [tool tests](tests/test_tools.py) passed locally using CSV-backed in-memory SQLite and mocked services. SQLite checks the ownership predicates with translated parameter markers. The separate Colab run exercised PostgreSQL and pgvector through the reader connection. A separate notebook smoke test passed all seven sections with simulated services and local source files, skipping the installation cell.
 
-### Live Colab validation pending
+### Repeat the live Colab checks
 
-1. After publication, [open the support notebook](https://colab.research.google.com/github/amitbe6120/chatbot/blob/exercise-8/EX8/Ferncastle_Support.ipynb) in a fresh CPU runtime. Before publication, upload the notebook and place the five Python files under /content/src in the runtime.
+1. [Open the support notebook](https://colab.research.google.com/github/amitbe6120/chatbot/blob/exercise-8/EX8/Ferncastle_Support.ipynb) in a fresh CPU runtime.
 2. Grant this notebook access only to OPENAI_API_KEY and SUPABASE_READER_DSN. Use the reader login for the existing seeded and indexed project. No setup credentials are needed.
 3. Run sections 1–7 in order. The install cell pins psycopg with its binary driver to 3.2.9. The loader checks SHA-256 digests before importing local or exercise-8 GitHub modules. Restart the runtime to reload. Update the notebook manifest whenever a module changes.
 4. Expect seven PASS lines. Check that the single paid warranty embedding query returns five ranked sections including 7.1, the direct lookups return the expected children and exact rule, and the C-112 fixture has three orders. The final check compares C-112 and C-106 without printing customer records. Stop on FAIL and inspect the indicated section without printing secrets.
