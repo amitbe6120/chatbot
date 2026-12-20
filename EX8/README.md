@@ -110,7 +110,7 @@ The local extraction produced 12,640 characters plus 745 characters of diagnosti
 
 The [live validation report](stage_4_1_validation.md) includes the [supplied outputs](prompts/05_live_tool_validation.md) and test limits. Agent reasoning, policy application, citations, refusal behavior and LangSmith tracing remain unvalidated.
 
-The [support notebook](Ferncastle_Support.ipynb) validates independent Python tools. The [Stage 4.1 prompt](prompts/04_agent_tools.md) specifies their scope. The Stage 4.1 notebook remains a tool-only validation harness. The separate Stage 4.2 graph is described below.
+The [support notebook](Ferncastle_Support.ipynb) validates independent Python tools. The [Stage 4.1 prompt](prompts/04_agent_tools.md) specifies their scope. Stage 4.3 retains these seven checks in sections 3–5 of the same notebook and adds the interactive graph in sections 6–7.
 
 ### Interfaces
 
@@ -142,9 +142,9 @@ From EX8 with Python 3.10 or later, run `python3 -B -m unittest discover -s test
 
 1. [Open the support notebook](https://colab.research.google.com/github/amitbe6120/chatbot/blob/exercise-8/EX8/Ferncastle_Support.ipynb) in a fresh CPU runtime.
 2. Grant this notebook access only to OPENAI_API_KEY and SUPABASE_READER_DSN. Use the reader login for the existing seeded and indexed project. No setup credentials are needed.
-3. Run sections 1–7 in order. The install cell pins psycopg with its binary driver to 3.2.9. The loader checks SHA-256 digests before importing local or exercise-8 GitHub modules. Restart the runtime to reload. Update the notebook manifest whenever a module changes.
+3. Follow sections 1–5 for the original tool checks. The Stage 4.3 loader checks all nine modules against the pinned revision described below.
 4. Expect seven PASS lines. Check that the single paid warranty embedding query returns five ranked sections including 7.1, the direct lookups return the expected children and exact rule, and the C-112 fixture has three orders. The final check compares C-112 and C-106 without printing customer records. Stop on FAIL and inspect the indicated section without printing secrets.
-5. Disconnect and delete the runtime. Record live results separately. The official [T1–T15 agent scenarios](tests.md) remain **Not Run**.
+5. Continue to section 6 for the agent or disconnect and delete the runtime. Record live results separately. The official [T1–T15 agent scenarios](tests.md) remain **Not Run**.
 
 ## Stage 4.2 · LangGraph support agent
 
@@ -160,7 +160,7 @@ The application constructs one `Conversation(customer_id)` with the authenticate
 2. The tool node accepts only the nine operations in the Stage 4.1 interface table. It validates strict argument types, binds tool results to their call IDs and returns them as data messages. Dates become ISO strings, Decimal values become exact strings and nulls stay null. The wrappers delegate retrieval, authorization and arithmetic to the existing modules.
 3. Conditional edges return control to the agent or end the turn. Defaults allow eight model rounds and twelve total tool calls per turn. A batch exceeding the budget is rejected before execution. Retrying a failed operation stops the turn. Invalid calls, unverified replies and failures produce safe responses. An inaccessible order ends the turn immediately with the same message regardless of existence.
 
-Only the final public exchange is eligible for in-memory history. Evidence and budgets reset each turn. `last_audit` holds tool names and outcomes for the last completed graph run without raw arguments or records. There is no persistent checkpoint, user interface or live tracing.
+Only the final public exchange is eligible for in-memory history. Evidence and budgets reset each turn. `last_audit` holds tool names and outcomes for the last completed graph run without raw arguments or records. Stage 4.2 provides the graph without persistent checkpoints or live tracing. The notebook interface is described under Stage 4.3.
 
 ### Evidence and safety
 
@@ -230,6 +230,36 @@ The default `gpt-4.1-mini` is a compact model for cost-conscious multi-turn tool
 
 The new tests run the compiled graph with scripted replies and simulated services. A local HTTP transport stub also verifies chat request formatting and tool-result handling. These tests do not establish live model accuracy or provider acceptance.
 
-### Remaining Stage 4.3 work
+## Stage 4.3 · Interactive Colab notebook
 
-After review and publication, integrate the new modules into Colab, update the source fingerprint manifest and installation cell, and create a session-scoped interface with a reset control. Enable only the two runtime secrets. Test live model compatibility, tool selection, follow-ups, calculations, citation relevance, missing evidence, cross-customer denials and unsupported questions using the existing index. Review privacy before enabling any tracing. Record live results separately and run the official scenarios only when authorized.
+[Support notebook](Ferncastle_Support.ipynb) · [Integration request](prompts/09_colab_integration.md)
+
+**Offline integration verified. Live Colab agent testing remains pending.** The earlier seven live tool checks belong to Stage 4.1. No live chat results or official scenario grades are recorded here.
+
+### Open and run
+
+1. After publication, [open Ferncastle Support in Google Colab](https://colab.research.google.com/github/amitbe6120/chatbot/blob/exercise-8/EX8/Ferncastle_Support.ipynb). Before publication, use File → Upload notebook with the local updated notebook only. No manual uploads of Python files, PDFs or migrations are needed.
+2. Use a fresh CPU session. In the key sidebar enable notebook access only for OPENAI_API_KEY and SUPABASE_READER_DSN for the existing project. Environment variables work in local Jupyter. Never put credentials in a cell or chat.
+3. Read section 1 and execute sections 2–5 in order. Check dependency setup and the seven original PASS messages. The ranking check spends one embedding request. On FAIL, stop and follow section 9. Restart the session if Colab reports conflicting loaded dependencies.
+4. Run sections 6–7 to create a customer-bound Conversation and display the panel. Opening the panel does not send chat requests. Send can trigger multiple paid chat and embedding calls. The provider may receive selected customer facts. Use only fictional data.
+5. Inspect individual samples as described in section 8. Clear notebook outputs before sharing and disconnect and delete the runtime when done.
+
+### Dependencies and source integrity
+
+The installer pins `psycopg[binary]==3.2.9`, `langgraph==1.0.10`, `langchain-openai==1.1.11`, `langchain-core==1.9.5` and `pydantic==2.14.4`. Pip resolves transitive dependencies normally. The panel uses standard ipywidgets inside the notebook without a public tunnel or web server. The installer retains Colab's bundled widgets and uses ipywidgets 8.1.7 when absent.
+
+The source manifest targets [commit c9a5baa76ae4be23d3841e209148e69a59703ddf](https://github.com/amitbe6120/chatbot/tree/c9a5baa76ae4be23d3841e209148e69a59703ddf/EX8/src). The loader checks the original five files plus agent.py, agent_tools.py, conversation_context.py and grounding.py. It accepts matching local copies first, otherwise fetches raw GitHub files at that commit. It verifies every SHA-256 digest before package import, loads from a fresh directory and checks each module path. A preloaded src package or a repeated loader invocation requires a runtime restart. For a later source revision, review the changes, update REVISION and EXPECTED together, document the new version and rerun validation. Branch updates alone do not change the loaded code.
+
+### Interface and initial live checks
+
+The fixture selector offers C-112 and C-106 for classroom testing only. It does not authenticate users. The application selects the identity outside the model. Send reuses one Conversation for follow-ups. Reset Conversation clears visible messages, the draft, audit and graph context for the same fixture. Switching fixtures discards the old conversation and creates a new one. Rerunning the display retires the previous panel. The shared reader still relies on application-level customer isolation.
+
+The panel shows the six latest exchanges, newest first. Text is escaped, line breaks and citations are preserved, and the fixture's full name is omitted from profile output. Expand Last turn to see allowlisted tool names and outcomes only. The interface does not display raw tool payloads or exception text.
+
+Select a sample to fill the input, then press Send to run just that check. Start with C-112. Ask about warranty, list owned orders, then ask about returning the sofa in FC-24096 and immediately follow up about delivery. Next test an unsupported pet insurance question and inaccessible FC-24001. Reset, ask about the delivery zone, switch to C-106 and request FC-24001 again. Verify the panel clears on both transitions. Check citations, current-turn facts, generic denials and tool outcomes manually. These eight checks are separate from [T1–T15](tests.md), which remain **Not Run**.
+
+### Offline verification and limits
+
+The existing 87 automated tests and 12 notebook integration tests passed locally. To repeat only the notebook checks offline in an installed checkout, run section 3 from EX8, the class definitions in sections 6 and 7, and the offline checks cell in section 8. Skip reader validation, live initialization and display. The tests cover source tampering and reload, sample loading without submission, follow-up reuse, reset, isolation, unknown fixtures, input filtering, profile masking, escaped chat and restricted audits, failure handling and retired panels.
+
+A fresh temporary Python environment installed the pins and loaded the nine files from GitHub. A separate simulated walkthrough used the compiled graph, scripted replies and local fixtures to exercise the seven checks, order listing, switching and reset. No live OpenAI or Supabase requests were made. Actual Colab rendering, runtime-specific dependency conflicts, provider behavior and real retrieval quality through the interactive graph still need live inspection. The existing agent may abstain on ambiguous wording or unsupported calculations. There is no persistence or tracing.
