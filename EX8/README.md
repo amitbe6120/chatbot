@@ -110,7 +110,7 @@ The local extraction produced 12,640 characters plus 745 characters of diagnosti
 
 The [live validation report](stage_4_1_validation.md) includes the [supplied outputs](prompts/05_live_tool_validation.md) and test limits. Agent reasoning, policy application, citations, refusal behavior and LangSmith tracing remain unvalidated.
 
-The [support notebook](Ferncastle_Support.ipynb) validates independent Python tools. The [Stage 4.1 prompt](prompts/04_agent_tools.md) specifies their scope. There is no agent, chat model, workflow or tracing in this stage.
+The [support notebook](Ferncastle_Support.ipynb) validates independent Python tools. The [Stage 4.1 prompt](prompts/04_agent_tools.md) specifies their scope. The Stage 4.1 notebook remains a tool-only validation harness. The separate Stage 4.2 graph is described below.
 
 ### Interfaces
 
@@ -145,3 +145,91 @@ From EX8 with Python 3.10 or later, run `python3 -B -m unittest discover -s test
 3. Run sections 1–7 in order. The install cell pins psycopg with its binary driver to 3.2.9. The loader checks SHA-256 digests before importing local or exercise-8 GitHub modules. Restart the runtime to reload. Update the notebook manifest whenever a module changes.
 4. Expect seven PASS lines. Check that the single paid warranty embedding query returns five ranked sections including 7.1, the direct lookups return the expected children and exact rule, and the C-112 fixture has three orders. The final check compares C-112 and C-106 without printing customer records. Stop on FAIL and inspect the indicated section without printing secrets.
 5. Disconnect and delete the runtime. Record live results separately. The official [T1–T15 agent scenarios](tests.md) remain **Not Run**.
+
+## Stage 4.2 · LangGraph support agent
+
+[Task and constraints](prompts/06_langgraph_agent.md) · [Conversation and system prompt](src/agent.py) · [Tool wrappers](src/agent_tools.py) · [Offline graph tests](tests/test_agent.py)
+
+**Local implementation complete. Live agent validation is pending.** The seven live Stage 4.1 checks covered independent tools. The official [T1–T15 agent scenarios](tests.md) remain **Not Run**.
+
+### Architecture and conversation state
+
+The application constructs one `Conversation(customer_id)` with the authenticated identity and calls `ask(question)` serially for that session. The constructor binds one immutable Stage 4.1 OrderTools instance. Discard the conversation on logout or identity change. Do not share it between customers or concurrent requests.
+
+1. The agent node sends the system prompt, up to six retained user/answer pairs and the current turn to the chat model. The model chooses tools or submits a structured reply.
+2. The tool node accepts only the nine operations in the Stage 4.1 interface table. It validates strict argument types, binds tool results to their call IDs and returns them as data messages. Dates become ISO strings, Decimal values become exact strings and nulls stay null. The wrappers delegate retrieval, authorization and arithmetic to the existing modules.
+3. Conditional edges return control to the agent or end the turn. Defaults allow eight model rounds and twelve total tool calls per turn. A batch exceeding the budget is rejected before execution. Retrying a failed operation stops the turn. Invalid calls, unverified replies and failures produce safe responses. An inaccessible order ends the turn immediately with the same message regardless of existence.
+
+Only the final public exchange is eligible for in-memory history. Evidence and budgets reset each turn. `last_audit` holds tool names and outcomes for the last completed graph run without raw arguments or records. There is no persistent checkpoint, user interface or live tracing.
+
+### Evidence and safety
+
+The English `SYSTEM_PROMPT` lives in the graph module so the prompt and reply schema travel together. It fixes the exercise date at February 15, 2027 and requires current-turn policy passages for company rules, scoped database facts for personal questions and both sources for order-specific decisions. It distinguishes paid, list and current prices, line fees and shared charges. The model must check conditions, exceptions, dates and quantities, call the arithmetic tools, and leave missing facts unknown. It can explain actions customer care may take but has no write or transaction tools.
+
+The graph validates structured replies against current-turn evidence. It checks explicit order IDs against owned results and requires details for recognized order-specific policy questions. It rejects model-written section references and builds citations from retrieved IDs and matching quotes after normalizing whitespace and removing headings. Search rankings have no fixed similarity cutoff. Unsupported mode requires search evidence and routes to the official contact section (§11) if needed. The application supplies the unsupported response only after retrieving that section.
+
+Tool data and user text are untrusted. No wrapper accepts an identity override or arbitrary SQL. Customer notes stay excluded. The shared reader login does not authenticate individual customers. The application must authorize identities. The chat provider can receive the conversation and returned customer facts. Use fictional fixtures for testing. Search inputs should contain generic policy terms only. Pattern checks for sensitive strings, personal questions and false action claims are partial safeguards. Quote matching establishes provenance but cannot prove interpretation, completeness or relevance. Model judgment, prompt-injection resilience and unsupported-answer behavior still require live evaluation.
+
+### Stage 4.2 review corrections
+
+The [correction request](prompts/07_agent_security_grounding_fixes.md) records two failures found before publication. The earlier tests passed even though a profile lookup could authorize a shipping claim and a multi-hyphen project key could reach the embedding path. Both cases are now covered by [offline regression tests](tests/test_agent_corrections.py).
+
+#### Order grounding
+
+The first version treated any successful account tool as interchangeable evidence. It also trusted the model’s factual wording once an ID was present. The [per-turn records](src/grounding.py) now separate three checks.
+
+1. **Evidence availability.** A profile supports profile fields only. Nonempty owned summaries support status, recorded dates, delivery and payment fields. Products, quantities, prices, clearance, made-to-order status, assembly and order-policy questions require matching details with line items. Policy passages and arithmetic results are stored separately. Neither substitutes for an order. A prior ID can resolve a follow-up, but its facts must be fetched again. Unnamed orders require a list lookup. Missing, ambiguous or mismatched evidence leads to a safe response.
+2. **Factual consistency.** The application renders personal facts from selected rows instead of relaying the model’s account prose. It matches explicit order IDs and checks requested SKUs. A fabricated status or date is omitted or replaced by verified fields. Nulls display as unknown. The schema has no shipment date. Order dates and delivery slots cannot establish one.
+3. **Semantic interpretation.** For personal policy questions, the response combines verified facts, current-turn quotations and section IDs, with a verified paid line subtotal when requested and calculated from the matching line. Common topics receive an additional vocabulary check against quoted text and headings. Customer care must confirm individual applicability. This conservative presentation can be less conversational and may abstain on valid paraphrases. Vocabulary overlap and quote matching cannot prove relevance, correct arithmetic inputs or eligibility. General policy answers still rely on model interpretation.
+
+#### Credential handling
+
+Separate patterns previously disagreed on punctuation within keys. The shared CredentialGuard in [agent_tools.py](src/agent_tools.py) checks supported key prefixes, hyphens and underscores, credential-bearing URLs, password assignments, bearer tokens, JWT-like strings and private-key headers. It also compares configured runtime values and URI passwords locally when available at session creation. Restart the session after credential rotation.
+
+The graph screens input before chat, tool-call batches before execution or reuse, returned data before another model turn, and final output before display or retention. Policy searches additionally reject customer and order identifiers, email markers and common phone-like strings. Audit entries use approved tool names and fixed outcomes. Blocked input and service errors produce generic messages. Never paste real secrets. Pattern detection can miss novel, obfuscated or fragmented values and may reject benign text. It cannot identify every personal detail. Use only generic policy queries.
+
+### Conversational grounding correction
+
+[Correction request](prompts/08_conversational_grounding_fixes.md) · [Reference resolver](src/conversation_context.py) · [Conversational tests](tests/test_conversation.py)
+
+An earlier general-policy branch returned model prose before resolving pronouns. After a status lookup, “Where is it now?” could receive an invented shipment event backed by an unrelated warranty citation. The model could also select unsupported mode for an account question, and a calculation result could be displayed without linking its inputs to the purchased line.
+
+The graph still has two nodes. Four responsibilities now have separate boundaries.
+
+1. **Resolve context before chat.** Each Conversation owns its confirmed order IDs, active SKU and a short topic hint. Explicit IDs replace earlier references. An unambiguous follow-up can reuse a reference. A general topic change or profile question can leave the order behind. Several plausible orders trigger clarification. “The other item” requires a known SKU and exactly one alternative in fresh line data.
+2. **Set evidence requirements.** Application code derives order, profile, policy and line requirements from the question and resolved references before the model runs. The model receives hints for tool selection. Reply modes cannot waive these requirements.
+3. **Collect fresh evidence.** The tool node still calls the bound Stage 4.1 operations under the existing budgets. Each turn starts with empty evidence stores. The retained conversation text and focus help interpret intent but cannot supply missing facts. A new status replaces an old status. Null dates remain unknown.
+4. **Validate the answer.** Personal answers use current rows. Decisions need current item details and relevant quoted rules. Unsupported mode cannot answer a personal request. Clarification returns a fixed question. General answers use checked citations and fall back to source quotations for unconstrained paraphrases. Arbitrary calculation results are suppressed. A paid line subtotal can be shown when a successful multiplication matches that line’s paid price and quantity. A computed amount alone cannot establish a refund.
+
+Call `session.reset()` to clear focus, history and audit state while keeping the same bound customer. A customer change requires a new Conversation. Ambiguous or unresolved references produce a clarification or safe limitation. The agent can still over-abstain on unfamiliar wording. English reference patterns cannot resolve every topic change or product description. SKU selection needs a unique match. Quote and topic checks cannot prove semantic entailment. Refund estimates and business-day deadlines without independently validated inputs still require human review. No live agent run was performed.
+
+### Dependencies and local verification
+
+Use an isolated Python 3.11 environment from EX8. These commands reproduce the offline suites without service credentials.
+
+```bash
+python3 -m pip install "langgraph==1.0.10" "langchain-openai==1.1.11" "langchain-core==1.9.5" "pydantic==2.14.4"
+python3 -B -m unittest discover -s tests -p test_tools.py -v
+python3 -B -m unittest discover -s tests -p test_agent.py -v
+python3 -B -m unittest discover -s tests -p test_agent_corrections.py -v
+python3 -B -m unittest discover -s tests -p test_conversation.py -v
+python3 -B -m unittest discover -s tests -v
+python3 -m pip check
+```
+
+The default `gpt-4.1-mini` is a compact model for cost-conscious multi-turn tool calling and structured JSON answers. Override it through `FERNCASTLE_MODEL` or the trusted `model_name` constructor option. Choose a compatible chat model supporting strict tools, JSON Schema and temperature zero. Live use also requires the existing `psycopg[binary]==3.2.9`, OPENAI_API_KEY and SUPABASE_READER_DSN. No admin credential or indexing step is needed.
+
+| Offline suite | Result | Coverage |
+|---|---|---|
+| Stage 4.1 tool tests | 15/15 passed | Existing reader, isolation, retrieval, arithmetic and validation checks |
+| Stage 4.2 graph tests | 19/19 passed | Strict schemas, bound identity, routing, evidence, denials, untrusted input, error handling, budgets, independent histories and serialization |
+| Stage 4.2 corrections | 27/27 passed | Order grounding, credential boundaries and positive controls |
+| Stage 4.2 conversation | 26/26 passed | Multi-turn grounding, ambiguity, mode bypasses, topic changes and reset |
+
+**87 offline tests passed, 0 failed.** The original 61 checks passed alongside 26 conversational tests. The latter cover the exact failed exchange, all response modes, refreshed facts, missing and unrelated evidence, shipment and delivery dates, refunds, monetary claims, active products, ambiguity, topic switches, session reset and customer separation. The corrections cover the exact profile-only failure, alternative wording, unrelated and stale evidence, missing rows, line-level requirements, invented dates and statuses, legitimate profile and policy requests, and unsupported policy decisions. Synthetic credential tests check blocked input, model-generated queries and answers, tool results, error paths, captured logs, history and audit entries. The real Stage 4.1 search function was exercised with mocked services. The blocked examples produced zero embedding calls and a clean control query produced one.
+
+The new tests run the compiled graph with scripted replies and simulated services. A local HTTP transport stub also verifies chat request formatting and tool-result handling. These tests do not establish live model accuracy or provider acceptance.
+
+### Remaining Stage 4.3 work
+
+After review and publication, integrate the new modules into Colab, update the source fingerprint manifest and installation cell, and create a session-scoped interface with a reset control. Enable only the two runtime secrets. Test live model compatibility, tool selection, follow-ups, calculations, citation relevance, missing evidence, cross-customer denials and unsupported questions using the existing index. Review privacy before enabling any tracing. Record live results separately and run the official scenarios only when authorized.
