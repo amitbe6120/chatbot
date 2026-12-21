@@ -627,3 +627,43 @@ class ReturnEvidenceTests(unittest.TestCase):
 
     def test_no_partial_number(self):
         self.assertEqual(self.cite({"section_id": "8.2", "quote": "0 days None\nBeds"}), STOP)
+
+
+class PurchaseRoutingTests(unittest.TestCase):
+    mock = ConversationTests.mock
+    setUp = ConversationTests.setUp
+
+    def test_newest_purchase_with_calculations(self):
+        self.summary.return_value = [SUMMARY, SECOND]
+        self.detail.return_value = dict(ROW, items=[dict(ITEM, name="Desk lamp")])
+        self.mock("src.policy_tools.get_policy_section", return_value=[LiveRegressionTests.calendar])
+        model = Script(calls(("money", {"operation": "multiply", "left": "2", "right": "17.10"})),
+                       final("both", "FC-12345 has a $34.20 line total. Check return conditions.",
+                             dict(RETURN, quote="")))
+        answer = Conversation("C-107", model=model).ask("What is the refund on my most recent order?")
+        self.assertIn("$34.20", answer)
+        self.assertIn("§5.1", answer)
+        self.assertEqual(self.detail.call_count, 1)
+        self.assertEqual(self.detail.call_args.kwargs["order_id"], SUMMARY["order_id"])
+        self.assertEqual(self.detail.call_args.args[0]._customer, "C-107")
+
+    def test_standalone_product_before_pronoun_and_unsupported_claims(self):
+        self.detail.return_value = dict(ROW, items=[dict(ITEM, name="Desk lamp")])
+        self.mock("src.policy_tools.get_policy_section", return_value=[LiveRegressionTests.calendar])
+        for text, section in (("The refund is $400.00.", "5.1"), ("FC-54321 was delivered.", "5.1"),
+                              ("I issued the refund.", "5.1"), ("Returns are possible.", "99")):
+            model = Script(final("both", text, dict(section_id=section, quote="")))
+            answer = Conversation("C-107", model=model).ask("My lamp is too big. Can I send it back?")
+            self.assertEqual(answer, STOP)
+            self.assertTrue(self.detail.called and self.search.called)
+
+    def test_multi_topic_policy_without_account_reads(self):
+        self.mock("src.policy_tools.get_policy_section", return_value=[
+            {"section_id": "3.1", "content": "Delivery is local only."},
+            {"section_id": "11", "content": "Contact customer care for help."}])
+        model = Script(final("policy", "Delivery is local. Ask customer care about discounts.",
+                             *[dict(section_id=n, quote="") for n in ("3.1", "11")]))
+        answer = Conversation("C-107", model=model).ask("Do you deliver abroad and offer discounts?")
+        self.assertIn("§3.1, §11", answer)
+        self.summary.assert_not_called()
+        self.detail.assert_not_called()

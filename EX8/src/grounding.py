@@ -304,3 +304,33 @@ def _item_window(item, delivered, sections, sale):
                 if expired else "You are within the standard return window.")
     tense = "was" if expired else "is"
     return f"{decision} The {days}-day deadline {tense} {readable_date(deadline)}.", (number, link)
+
+
+_ISO = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
+
+
+def format_dates(text):
+    return _ISO.sub(lambda m: date.fromisoformat(m[0]).strftime("%A, %B %d, %Y").replace(" 0", " "), text)
+
+
+def verified_values(text, records, cited):
+    """Only show recorded or computed dates, amounts and cited rates."""
+    dates = {TODAY.isoformat()}
+    amounts = {Decimal(x.replace(",", "")) for x in re.findall(r"\$([\d,]+(?:\.\d+)?)", cited)}
+    for row in records.details.values():
+        dates.update(str(row.get(k)) for k in ("order_date", "delivered_date", "delivery_slot"))
+        for entry in [row, *row["items"]]:
+            amounts.update(Decimal(str(v)) for k, v in entry.items()
+                           if v is not None and k.endswith(("_fee", "_price")))
+    for tool, _, value in records.calculations:
+        if tool == "add_days":
+            dates.add(str(value))
+        elif tool in ("money", "percentage"):
+            amounts.add(Decimal(str(value)))
+    rates = r"\b\d+(?:\.\d+)?%"
+    years = r"\b(\d+)[ -]years?\b"
+    return (set(_ISO.findall(text)) <= dates
+            and set(re.findall(years, text.lower())) <= set(re.findall(years, cited.lower()))
+            and all(Decimal(x.replace(",", "")) in amounts
+                    for x in re.findall(r"\$\s*(\d[\d,]*(?:\.\d+)?)", text))
+            and set(re.findall(rates, text)) <= set(re.findall(rates, cited)))

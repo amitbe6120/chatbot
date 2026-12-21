@@ -112,3 +112,54 @@ def requirements(question: str, ref: Reference) -> Requirements:
     lines = bool(order and (policy or LINE.search(question) or ref.other or
                            (ref.sku and not order_event)))
     return Requirements(order, profile, policy, lines, bool(PLURAL.search(question)))
+
+
+# Search first, then look up related chapters by topic.
+# direct lookups supply related clauses that can fall outside the top five.
+def case_topics(question):
+    if ids(question) or SKU.search(question) or re.search(r"\bC-\d+\b", question, re.I):
+        return ()
+    q = question.lower()
+    topics = []
+    if re.search(r"\b(warranty|coverage)\b", q) and re.search(r"mechanism|reclin|upholstery|component", q):
+        topics.append(("warranty periods coverage and exclusions", "7"))
+    if re.search(r"deliver to|international|abroad|overseas", q):
+        topics.append(("delivery areas and zones", "3.1 11"))
+    if "discount" in q and topics:
+        topics.append(("discounts and prices", "2"))
+    personal = re.search(r"\b(my|our|bought|ordered|received|arrived|slept|purchased)\b", q)
+    if personal and re.search(r"\bcancel\w*", q):
+        return ("cancellation and deposits", "8 1.3", "active")
+    if personal and re.search(r"reschedul|move .{0,20}delivery|change .{0,20}delivery", q):
+        return ("rescheduling delivery fees", "3.3 9 1.3", "scheduled")
+    if personal and re.search(r"cheaper|price match|price drop|difference back", q):
+        return ("price match eligibility", "2.2 1.3", "purchases")
+    if personal and re.search(r"scratch|dent\b|damag|broken", q):
+        return ("damage reporting late warranty returns and refunds", "6 7.2 5 9 1.3", "purchases")
+    if personal and re.search(r"being delivered|when .{0,30}(arriv|deliver)", q) and PRODUCT.search(q):
+        return ("delivery slots and assembly booking", "3.2 4", "scheduled")
+    if (personal or PRODUCT.search(q)) and re.search(
+            r"\breturn\w*|refund|send .{0,25}back|slept|mattress trial", q):
+        chapters = "5 1.3 9"
+        if re.search(r"too (big|small)|sectional|made.to.order|warrant", q):
+            chapters += " 7"
+        return ("return windows exclusions trial fees refunds", chapters, "purchases")
+    if topics and not personal:
+        return (" ".join(t for t, _ in topics), " ".join(c for _, c in topics), "")
+    return ()
+
+
+PRODUCT = re.compile(
+    r"\b(sofa|armchair|sectional|bed|mattress|table|chair|bookcase|sideboard|wardrobe|"
+    r"lamp|rug|mirror|vase|cushion|light)(?:s|es)?\b", re.I)
+
+
+def candidate_orders(question, scope, summaries):
+    rows = list(summaries.values())
+    if re.search(r"\b(last|latest|most recent)\s+(?:order|purchase)\b", question, re.I):
+        rows = rows[:1]  # get_my_orders is sorted newest first by order date
+    if scope == "active":
+        rows = [r for r in rows if r.get("status") not in ("cancelled", "delivered")]
+    elif scope == "scheduled":
+        rows = [r for r in rows if r.get("delivery_slot") and r.get("status") not in ("cancelled", "delivered")]
+    return [r["order_id"] for r in rows]
