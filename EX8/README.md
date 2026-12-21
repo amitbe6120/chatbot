@@ -264,7 +264,7 @@ Select a sample to fill the input, then press Send to run just that check. Start
 
 The existing 87 automated tests and 12 notebook integration tests passed locally. To repeat only the notebook checks offline in an installed checkout, run section 3 from EX8, the class definitions in sections 6 and 7, and the offline checks cell in section 8. Skip reader validation, live initialization and display. The tests cover source tampering and reload, sample loading without submission, follow-up reuse, reset, isolation, unknown fixtures, input filtering, profile masking, escaped chat and restricted audits, failure handling and retired panels.
 
-A fresh temporary Python environment installed the pins and loaded the nine files from GitHub. A separate simulated walkthrough used the compiled graph, scripted replies and local fixtures to exercise the seven checks, order listing, switching and reset. No live OpenAI or Supabase requests were made. Repeat the live checks with the corrected package after publication. The existing agent may abstain on ambiguous wording or unsupported calculations. There is no persistence or tracing.
+A fresh temporary Python environment installed the pins and loaded the nine files from GitHub. A separate simulated walkthrough used the compiled graph, scripted replies and local fixtures to exercise the seven checks, order listing, switching and reset. No live OpenAI or Supabase requests were made. Repeat the live checks with the corrected package after publication. The existing agent may abstain on ambiguous wording or unsupported calculations. Stage 4.3 had no persistence or tracing. Section 6A now offers optional tracing for notebook turns.
 
 ## Stage 4.4 · Live findings and offline corrections
 
@@ -287,3 +287,15 @@ The Stage 4.4 live retest resolved the three earlier failures. Test 2 returned a
 **Offline validation.** All 131 automated tests passed, including 117 existing checks and 14 new regressions. Run `python -B -m unittest discover -s tests -v` from EX8 for the 119 Python tests. The remaining 12 checks are in the support notebook. The notebook verifies all nine modules against the Stage 4.6 source commit. Do not bypass a hash mismatch.
 
 **Final live validation.** With C-112, Tests 3–5 passed in sequence without a reset. The model initiated policy search in Test 5 and reported limited information without an order lookup. Fallback activation was covered offline and was not observed live. A separate Test 2 execution supplied the missing order-list diagnostics. Tests 1, 6, 7 and 8 passed in the earlier Stage 4.4 live retest. The official [T1–T15](tests.md) remain **Not Run**.
+
+## Stage 5.1 · Optional LangSmith tracing
+
+[Setup, privacy and verification](stage_5_1_langsmith.md) · [Request](prompts/13_langsmith_integration.md) · [Support notebook](Ferncastle_Support.ipynb)
+
+**Offline checks passed. Live tracing is unverified.** The notebook wraps the existing pinned conversation. The 131 existing tests and 11 tracing checks are separate from live verification and the official [T1–T15](tests.md), which remain **Not Run**.
+
+Tracing defaults to off. For a dedicated US workspace, grant the notebook access to Colab Secrets named `LANGSMITH_TRACING` (true), `LANGSMITH_PROJECT` (ferncastle-ex8-validation) and `LANGSMITH_API_KEY` (a scoped key). Local environment variables take precedence. Never save credentials in notebook cells. Use a fresh runtime and run sections 1–7 including 6A. Initialization shows configuration status without making a trace request.
+
+Send a fictional support question. In **Last turn**, match the random UUID in the LangSmith project. Inspect the graph, chat and tool timings and validation codes. The trace omits conversation text, customer and order identifiers, database content, tool arguments and results, credentials and raw errors. Tool names and outcomes still reveal general activity. Restrict access. Reset clears local history only.
+
+If disabled or unavailable, the agent remains usable. Check secret grants, project spelling, workspace scope and US endpoint connectivity. An accepted request still needs dashboard verification. Restart after changing settings. Use false to disable tracing. The [validation guide](stage_5_1_langsmith.md) covers the offline rehearsal, privacy limits and live checks.
