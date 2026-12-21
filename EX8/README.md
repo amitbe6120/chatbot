@@ -254,9 +254,9 @@ The Stage 4.6 source manifest targets [d4206436d9d787ef5d31ef9e7af412a3dca733e1]
 
 ### Interface and initial live checks
 
-The fixture selector offers C-112 and C-106 for classroom testing only. It does not authenticate users. The application selects the identity outside the model. Send reuses one Conversation for follow-ups. Reset Conversation clears visible messages, the draft, audit and graph context for the same fixture. Switching fixtures discards the old conversation and creates a new one. Rerunning the display retires the previous panel. The shared reader still relies on application-level customer isolation.
+The fixture selector offers all 15 fictional customers C-101 through C-115 for classroom testing only, starting at C-112. It does not authenticate users. The application selects the identity outside the model. Send reuses one Conversation for follow-ups. Reset Conversation clears visible messages, the draft, audit and graph context for the same fixture. Switching fixtures discards the old conversation and creates a new one. Rerunning the display retires the previous panel. The shared reader still relies on application-level customer isolation.
 
-The panel shows the six latest exchanges, newest first. Text is escaped, line breaks and citations are preserved, and the fixture's full name is omitted from profile output. Expand Last turn for allowlisted tool outcomes and, in Stage 4.4, diagnostic codes. The interface does not display raw tool payloads or exception text.
+The panel shows the six latest exchanges, newest first. Text is escaped, line breaks and citations are preserved, and the fixture's full name is omitted from profile output. Expand Last turn for allowlisted tool outcomes and, in Stage 4.4, diagnostic codes. Last turn omits raw payloads and exception text. The separate opt-in panel below displays filtered local evidence.
 
 Select a sample to fill the input, then press Send to run just that check. Start with C-112. Ask about warranty, list owned orders, then ask about returning the sofa in FC-24096 and immediately follow up about delivery. Next test an unsupported pet insurance question and inaccessible FC-24001. Reset, ask about the delivery zone, switch to C-106 and request FC-24001 again. Verify the panel clears on both transitions. Check citations, current-turn facts, generic denials and tool outcomes manually. These eight checks are separate from [T1–T15](tests.md), which remain **Not Run**.
 
@@ -294,7 +294,7 @@ The Stage 4.4 live retest resolved the three earlier failures. Test 2 returned a
 
 **Controlled EU validation passed.** The user matched trace `43575bdf-bf49-4ce3-a746-a7f3bcf5fe6c` in Colab and the EU dashboard under `ferncastle-ex8-validation`. The root outcome was `answer.verified`. This [single live run](stage_5_1_langsmith.md#controlled-live-eu-validation) is separate from the **148 passing automated tests**. The [first unavailable result](stage_5_1_langsmith.md#first-live-verification-and-regional-correction) and [regional correction](prompts/14_langsmith_endpoint_correction.md) remain documented.
 
-The user inspected the displayed inputs and outputs of `search_policy` only. Both were empty. The trace design excludes retrieved chunks and database rows. During Stage 5.2, review the assignment’s T12 evidence requirements before collecting evidence. All [official T1–T15 scenarios](tests.md) remain **Not Run**.
+The user inspected the displayed inputs and outputs of `search_policy` only. Both were empty. The trace design excludes retrieved chunks and database rows. For T12 use the separate screenshot procedure below. All [official T1–T15 scenarios](tests.md) remain **Not Run**.
 
 Tracing defaults to off. For EU, grant the notebook access to these Colab Secrets. Environment variables take precedence. Never put a key in a cell or message.
 
@@ -310,3 +310,15 @@ For US use `https://api.smith.langchain.com` (the default when omitted). Only th
 Start a fresh runtime and run sections 1–7 including 6A. Before sending, confirm **Optional LangSmith tracing · configured · EU**. Repeat the C-112 sofa-frame warranty question. Match the new Last turn UUID in the [EU dashboard](https://eu.smith.langchain.com/) under the intended project. An accepted request still needs dashboard verification. Check that the graph, chat, search and validation outcomes appear without messages, identifiers, records or raw errors.
 
 If unavailable, use the [failure categories and troubleshooting guide](stage_5_1_langsmith.md#failure-categories) and restart after changes. Use false to disable tracing. Support remains usable without export. Workspace access and retention matter because tool names and outcomes reveal general activity. Reset clears only local state.
+
+## Stage 5.2B · Local retrieval evidence
+
+[Official register](tests.md) · [Execution and T12 screenshot guide](stage_5_2_test_plan.md) · [Readiness prompt](prompts/17_official_test_readiness_corrections.md)
+
+Use a fresh Colab runtime with sections 1–7 as above. Select the academic fixture and **Reset Conversation**. Check **Capture next turn** before **Send**. Expand **Retrieval evidence** and **Last turn · tool outcomes** before sending again. Capture is off by default and disarms after one submission. Reset, switching, retirement or another submission clears the display. Switching starts a new conversation. A chat message cannot select a fixture. This selector is unsuitable for production authentication.
+
+The notebook observes actual tool returns and wraps the existing scoped order reader during armed calls. It copies allowlisted row fields at fetch time before grouping, preserves nulls, and records only calculations made through tools. Ranked results include similarity and rank. Direct lookups preserve returned order. Sequence numbers indicate invocation order. See the guide for empty, failed or incomplete calls. No additional queries or changes to the nine verified modules are required.
+
+The panel uses in-memory widget state in the Colab runtime and browser. It adds no evidence to model inputs, chat history or LangSmith. Existing model tool inputs and outputs still follow the normal support workflow. Output saving is disabled in Colab metadata. Avoid shared runtimes, widget-state exports and unreviewed screenshots. Reset after capture, clear outputs and delete the runtime. LangSmith remains metadata-only.
+
+**Offline only.** 119 Python tests, 12 panel checks, 17 tracing checks and 15 new evidence checks passed (163 total). Run the Python command above and all three offline suites in section 8 after loading definitions. The evidence suite uses scripted calls, mock reader connections and simulated HTTP. Fresh Colab verification, actual screenshot completeness and all official tests remain pending.
