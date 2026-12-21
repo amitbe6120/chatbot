@@ -220,3 +220,182 @@ class ConversationTests(unittest.TestCase):
         answer = session.ask("What was its paid line total?")
         self.assertIn("17.80", answer)
         self.assertNotIn("999", answer)
+
+
+class LiveRegressionTests(unittest.TestCase):
+    """Reproduce failure paths with synthetic order and policy variations."""
+    mock = ConversationTests.mock
+    setUp = ConversationTests.setUp
+
+    table = {"section_id": "8.2", "content": (
+        "8. Returns\n8.2 Return windows\nIf you change your mind, you can return most items. "
+        "The return window starts on the delivery date of the item\n(see 2.4):\n"
+        "Category Return window from the delivery date Restocking fee\n"
+        "Sofas and armchairs 17 days None\nBeds 5 days None")}
+    calendar = {"section_id": "2.4", "content": (
+        "2.4 Counting days\nFor these periods day 1 is the day after that date. Count calendar days.")}
+    delivered = dict(ROW, status="delivered", delivered_date=date(2027, 1, 10),
+                     items=[dict(ITEM, category="sofas", made_to_order=False, clearance=False)])
+    question = "Can I return the sofa in FC-12345?"
+
+    def test_status_recovers_after_unrelated_topic(self):
+        self.detail.return_value = self.delivered
+        model = Script(calls(SEARCH), POLICY_REPLY, calls(DETAIL), final("policy", "", EVIDENCE))
+        agent = Conversation("C-106", model=model)
+        self.assertIn("§7.1", agent.ask("Warranty terms?"))
+        self.assertEqual(agent.ask("Status of FC-12345?"), "FC-12345 was delivered.")
+        self.assertIn(("answer", "order_verified"), agent.last_diagnostics)
+
+    def test_no_call_denials_and_switch(self):
+        self.detail.side_effect = [{"error": "Order unavailable."}, None, self.delivered]
+        for key in ("FC-12345", "FC-99999"):
+            agent = Conversation("C-112", model=Script(final("clarify")))
+            self.assertEqual(agent.ask("Status of " + key + "?"), DENIED)
+            self.assertFalse(agent._focus.orders)
+            self.assertIn(("get_order_details", "unavailable"), agent.last_diagnostics)
+        other = Conversation("C-106", model=Script(final("clarify")))
+        self.assertFalse(other._history)
+        self.assertEqual(other.ask("Status of FC-12345?"), "FC-12345 was delivered.")
+        self.assertEqual(self.detail.call_args.args[0]._customer, "C-106")
+
+    def test_followup_after_rejected_policy(self):
+        self.detail.side_effect = [self.delivered, dict(self.delivered, delivered_date=date(2027, 1, 11))]
+        agent = Conversation("C-112", model=Script(calls(DETAIL, SEARCH), POLICY_REPLY, calls(DETAIL), ACCOUNT))
+        self.assertEqual(agent.ask(self.question), STOP)
+        self.assertIn(("answer", "validation_rejected"), agent.last_diagnostics)
+        self.assertFalse(agent._history)
+        answer = agent.ask("When was it delivered?")
+        self.assertIn("January 11, 2027", answer)
+        self.assertEqual(self.detail.call_count, 2)
+        agent.reset()
+        self.assertEqual(agent.ask("When was it delivered?"), STOP)
+        self.assertEqual(agent.last_diagnostics, (("context", "unresolved"),))
+
+    def test_timing_and_followup(self):
+        self.detail.return_value = self.delivered
+        self.search.return_value = [self.table]
+        lookup = self.mock("src.policy_tools.get_policy_section", return_value=[self.calendar])
+        agent = Conversation("C-112", model=Script(calls(DETAIL, SEARCH), final("clarify")))
+        answer = agent.ask(self.question)
+        lookup.assert_called_once_with(section_id="2.4")
+        for part in ("closed", "January 27, 2027", "17-day", "§8.2", "§2.4"):
+            self.assertIn(part, answer)
+        self.assertIn("January 10, 2027", agent.ask("When was it delivered?"))
+        self.assertEqual(self.detail.call_count, 2)
+
+    def test_inclusive_deadline(self):
+        self.detail.return_value = dict(self.delivered, delivered_date=date(2027, 1, 29))
+        self.search.return_value = [self.table, self.calendar]
+        agent = Conversation("C-112", model=Script(calls(SEARCH, DETAIL)))
+        self.assertIn("within the standard", agent.ask(self.question))
+
+    def test_missing_or_inapplicable_rules(self):
+        self.mock("src.policy_tools.get_policy_section", return_value=[])
+        for row, passages in [(self.delivered, [self.table]),
+                              (self.delivered, [self.calendar]),
+                              (dict(self.delivered, delivered_date=None), [self.table, self.calendar]),
+                              (dict(self.delivered, items=[dict(ITEM, category="beds", clearance=True)]),
+                               [self.table, self.calendar])]:
+            self.detail.return_value = row
+            self.search.return_value = passages
+            agent = Conversation("C-112", model=Script(calls(DETAIL, SEARCH), ACCOUNT))
+            self.assertEqual(agent.ask(self.question), STOP)
+
+    def test_section_labels(self):
+        lookup = self.mock("src.policy_tools.get_policy_section", return_value=[self.calendar])
+        tool = Conversation("C-112", model=Script())._tools["get_policy_section"]
+        for value in ("2.4", " § 2.4 ", "section 2.4", "Section 2.4"):
+            tool.invoke({"section_id": value})
+            self.assertEqual(lookup.call_args.kwargs, {"section_id": "2.4"})
+        for value in ("", "§", "2..4", "2.4 or 3", "2.4;select", 2.4):
+            with self.assertRaises(ValueError):
+                tool.invoke({"section_id": value})
+        self.assertEqual(lookup.call_count, 4)
+
+    def test_invalid_args_distinct_from_failure(self):
+        lookup = self.mock("src.policy_tools.get_policy_section", side_effect=RuntimeError("hidden fixture"))
+        for arg, reason in (("one or two", "invalid_arguments"), ("2", "failed")):
+            agent = Conversation("C-112", model=Script(calls(("get_policy_section", {"section_id": arg})), ACCOUNT))
+            self.assertEqual(agent.ask("Warranty?"), STOP)
+            self.assertIn(("get_policy_section", reason), agent.last_diagnostics)
+            self.assertNotIn("hidden fixture", str((agent.last_diagnostics, agent.last_audit, agent._history)))
+            self.assertEqual(("get_policy_section", "invoked") in agent.last_diagnostics, reason == "failed")
+        self.assertEqual(lookup.call_count, 1)
+
+    def test_empty_and_unrelated(self):
+        for rows, reason in (([], "empty"), ([SECOND], "unrelated")):
+            self.summary.return_value = rows
+            agent = Conversation("C-112", model=Script(calls(LIST), ACCOUNT))
+            self.assertEqual(agent.ask("Status of FC-12345?"), STOP)
+            self.assertIn(("get_my_orders", reason), agent.last_diagnostics)
+            self.assertFalse(agent._focus.orders)
+
+    def test_unsupported_offering(self):
+        agent = Conversation("C-112", model=Script(calls(SEARCH), POLICY_REPLY))
+        answer = agent.ask("Does the company offer travel insurance?")
+        self.assertIn("couldn't find information about travel insurance", answer)
+        self.assertNotIn("§", answer)
+
+    def test_warranty_format(self):
+        row = "Frames and structure 6 years sofas, beds"
+        self.search.return_value = [dict(section_id="8", content="8. Warranty periods\n" + row)]
+        agent = Conversation("C-112", model=Script(calls(SEARCH), final(
+            "policy", "It lasts 20 years", dict(section_id="§8", quote=row))))
+        answer = agent.ask("How long is the warranty on sofa frames?")
+        self.assertIn("for sofas lasts 6 years.", answer)
+        self.assertNotIn("20", answer)
+        self.assertIn("§8", answer)
+
+    def test_orders_and_ambiguity(self):
+        self.summary.return_value = [dict(SUMMARY, delivery_method="white_glove", delivery_fee=Decimal("42")), SECOND]
+        agent = Conversation("C-112", model=Script(*FIRST))
+        answer = agent.ask("List my orders.")
+        self.assertIn("white glove delivery, delivery fee $42.00", answer)
+        self.assertIn("January 2, 2027", answer)
+        self.assertEqual(answer.count("•"), 2)
+        self.assertEqual(agent.ask("When was it delivered?"), CLARIFY)
+        self.assertEqual(agent.last_diagnostics, (("context", "ambiguous"),))
+
+    def test_minimal_profile(self):
+        self.profile.return_value = dict(city="Hidden", delivery_zone="B", club_member=True)
+        agent = Conversation("C-112", model=Script(calls(PROFILE), ACCOUNT))
+        self.assertEqual(agent.ask("What is my delivery zone?"), "Your delivery zone: B.")
+
+    def test_sensitive_input_never_logged(self):
+        from test_agent_corrections import SAMPLES
+        agent = Conversation("C-112", model=Script())
+        for sample in SAMPLES:
+            self.assertIn("remove credentials", agent.ask(sample))
+            self.assertEqual(agent.last_diagnostics, (("input", "blocked"),))
+            self.assertFalse(agent.last_audit or agent._history)
+
+    def test_malformed_answer_after_lookup(self):
+        from langchain_core.messages import AIMessage
+        agent = Conversation("C-112", model=Script(calls(DETAIL), AIMessage(content="malformed")))
+        self.assertIn("processing", agent.ask("Status of FC-12345?"))
+        self.assertEqual(agent.last_audit, ("get_order_details: ok",))
+        self.assertIn(("model", "invalid_response"), agent.last_diagnostics)
+
+    def test_distinct_panel_failures(self):
+        from src.agent import customer_reply
+        reasons = [("context", "unresolved"), ("get_policy_section", "invalid_arguments"),
+                   ("get_order_details", "failed"), ("answer", "insufficient_evidence"),
+                   ("answer", "validation_rejected")]
+        self.assertEqual(len({customer_reply(STOP, [pair]) for pair in reasons}), len(reasons))
+        self.assertEqual(customer_reply(DENIED, reasons), DENIED)
+
+    def test_rejected_quote_after_detail(self):
+        bad = dict(RETURN, quote="A fabricated statement about returns.")
+        agent = Conversation("C-112", model=Script(calls(DETAIL, SEARCH), final("both", "Allowed", bad)))
+        self.assertEqual(agent.ask(self.question), STOP)
+        self.assertIn(("grounding", "invalid_quote"), agent.last_diagnostics)
+        self.assertNotIn("fabricated", str(agent.last_diagnostics))
+        self.assertEqual(agent._focus.orders, ("FC-12345",))
+
+    def test_calendar_lookup_respects_budget(self):
+        self.detail.return_value = self.delivered
+        self.search.return_value = [self.table]
+        lookup = self.mock("src.policy_tools.get_policy_section", return_value=[self.calendar])
+        agent = Conversation("C-112", model=Script(calls(DETAIL, SEARCH), ACCOUNT), max_calls=2)
+        self.assertEqual(agent.ask(self.question), STOP)
+        lookup.assert_not_called()

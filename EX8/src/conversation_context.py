@@ -107,6 +107,8 @@ def requirements(question: str, ref: Reference) -> Requirements:
                   REFUND.search(question) or (ref.followup and (LINE.search(question) or ref.topic)) or
                   re.search(r"\b(orders?|parcel|package)\b", question, re.I) and not ref.topic)))
     policy = bool(ref.topic or (not order and not profile))
+    # Keep the selected product for future turns, but delivery is an order-level fact.
+    order_event = EVENT.search(question) or re.search(r"\bdelivered\b", question, re.I)
     lines = bool(order and (policy or LINE.search(question) or ref.other or
-                           (ref.sku and not EVENT.search(question))))
+                           (ref.sku and not order_event)))
     return Requirements(order, profile, policy, lines, bool(PLURAL.search(question)))

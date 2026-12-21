@@ -24,10 +24,20 @@ def serialize(value):
     return json.dumps(value, default=_encode, allow_nan=False, ensure_ascii=False)
 
 
+def section_number(value):
+    """Accept one display label, never a list, path or free-form instruction."""
+    match = re.fullmatch(r"(?:section\s+|§\s*)?([0-9]+(?:\.[0-9]+)?)", value.strip(), re.I)
+    if not match:
+        raise ValueError("Invalid policy section.")
+    return match[1]
+
+
 class _StrictTool(StructuredTool):
     def invoke(self, input, config=None, **kwargs):
         # LangChain skips validation for an empty schema. Check even zero-argument calls.
         self.args_schema.model_validate(input)
+        if self.name == "get_policy_section":
+            input = {"section_id": section_number(input["section_id"])}
         return super().invoke(input, config, **kwargs)
 
 
@@ -45,7 +55,7 @@ def build_tools(customer_id: str):
         )
 
     register(policy.search_policy, "Find relevant policy passages using a generic, non-personal query.", query=str)
-    register(policy.get_policy_section, "Read a numbered rule or all children of a section.", section_id=str)
+    register(policy.get_policy_section, "Read one numeric section or its children. Use digits and an optional decimal point.", section_id=str)
     register(orders.get_customer_profile, "Get my city, delivery zone and membership details.")
     register(orders.get_my_orders, "List my orders with dates, delivery and payment information.")
     register(orders.get_order_details, "Get my order and all its line items by order ID.", order_id=str)
