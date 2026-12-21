@@ -2,7 +2,7 @@
 
 The bot will answer customer questions by retrieving Ferncastle Home policy passages and applying them to the signed-in customer's Supabase orders. The seed defines **2027-02-15** as the exercise date.
 
-**Stage 4.6 published. Focused live retest pending.** The [live retest](stage_4_6_validation.md) of Stage 4.4 yielded six full passes, one functional pass without saved diagnostics, one partial pass and zero complete failures. The support notebook now loads Stage 4.6.
+**Stage 4 complete.** All 8 preliminary smoke-test scenarios passed across the [documented live runs](stage_4_6_validation.md#final-stage-46-live-validation). Only Tests 2, 3, 4 and 5 were rerun on the final Stage 4.6 implementation. All four passed.
 
 ## Stage 1 materials
 
@@ -282,8 +282,8 @@ The panel formats dates, order summaries, fees and focused profile answers. Last
 
 [Live answers, diagnostics and analysis](stage_4_6_validation.md) · [Complete request](prompts/11_live_retest_and_final_correction.md)
 
-The published agent resolved the three earlier failures. Test 2 returned all three expected orders, but its diagnostics were not saved. Test 5 safely withheld an answer without demonstrating retrieval. A model draft could reach citation validation before any policy lookup. The Stage 4.6 correction schedules one bounded search on recognized general policy, product or service questions when retrieval was skipped. It excludes earlier order context and reports limited evidence without inferring nonexistence. English topic matching remains heuristic.
+The Stage 4.4 live retest resolved the three earlier failures. Test 2 returned all three expected orders, but its diagnostics were not saved. Test 5 safely withheld an answer without demonstrating retrieval. A model draft could reach citation validation before any policy lookup. The Stage 4.6 correction schedules one bounded search on recognized general policy, product or service questions when retrieval was skipped. It excludes earlier order context and reports limited evidence without inferring nonexistence. English topic matching remains heuristic.
 
-**Offline only.** All 117 existing checks and 14 new regressions passed. Run `python -B -m unittest discover -s tests -v` from EX8 for the 119 Python tests. The remaining 12 checks are in the support notebook. The notebook verifies all nine modules against the Stage 4.6 source commit. Do not bypass a hash mismatch.
+**Offline validation.** All 131 automated tests passed, including 117 existing checks and 14 new regressions. Run `python -B -m unittest discover -s tests -v` from EX8 for the 119 Python tests. The remaining 12 checks are in the support notebook. The notebook verifies all nine modules against the Stage 4.6 source commit. Do not bypass a hash mismatch.
 
-In a new Colab runtime repeat Tests 3–5 together and save Last turn diagnostics. A separate repeat of Test 2 can capture new diagnostic evidence. The official [T1–T15](tests.md) remain **Not Run**.
+**Final live validation.** With C-112, Tests 3–5 passed in sequence without a reset. The model initiated policy search in Test 5 and reported limited information without an order lookup. Fallback activation was covered offline and was not observed live. A separate Test 2 execution supplied the missing order-list diagnostics. Tests 1, 6, 7 and 8 passed in the earlier Stage 4.4 live retest. The official [T1–T15](tests.md) remain **Not Run**.

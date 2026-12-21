@@ -194,3 +194,97 @@ The unchanged notebook passed structure and syntax checks, its nine pinned hashe
 The Stage 4.6 notebook pins [source commit d4206436d9d787ef5d31ef9e7af412a3dca733e1](https://github.com/amitbe6120/chatbot/commit/d4206436d9d787ef5d31ef9e7af412a3dca733e1). The loader verifies all nine GitHub downloads against the SHA-256 manifest before import. The live results above belong to Stage 4.4. Stage 4.6 awaits a focused live retest.
 
 Start a fresh runtime with the new pin, run setup and the seven checks, then use C-112 for Tests 3, 4 and 5 in sequence without resetting. Save the answers and Last turn output. Require a fresh delivery lookup in 4 and a policy search in 5 with no unrelated account lookup, invented availability or unsupported citation. A normal model search needs no fallback marker. Optionally repeat Test 2 to collect a new diagnostic record separately. Leave the original missing evidence unchanged.
+
+## Final Stage 4.6 live validation
+
+**Stage 4 complete. All 8 preliminary scenarios passed across the documented live runs.** Only four were rerun on the final Stage 4.6 implementation, and all four passed. Tests 1, 6, 7 and 8 retain their passes from the Stage 4.4 live retest. The earlier Test 2 diagnostic gap and Test 5 partial pass remain recorded above.
+
+The user opened the [published notebook](https://github.com/amitbe6120/chatbot/blob/d9917ece729547d2559f9e6393ba1ea735e2af5d/EX8/Ferncastle_Support.ipynb) with [pinned source](https://github.com/amitbe6120/chatbot/tree/d4206436d9d787ef5d31ef9e7af412a3dca733e1/EX8/src) in a fresh Google Colab runtime. All preparation and tool checks succeeded. C-112 was active throughout. Tests 3, 4 and 5 ran consecutively without a reset. Test 2 ran separately after instructions to reset the conversation.
+
+The **131 passing automated tests** are a separate offline result. The [official T1–T15 scenarios](tests.md) remain **Not Run**. See the [complete final live report and request](prompts/12_final_live_validation.md).
+
+### Test 3 — Return eligibility · PASS
+
+**Can I return the sofa in FC-24096?**
+
+```text
+The standard change-of-mind return window has closed for new requests. Alder 2-seat sofa, oat linen in FC-24096 was delivered on July 21, 2026. The 30-day deadline was August 20, 2026. As of February 15, 2027, this is a timing check only.
+Policy: §5.1, §1.3
+```
+
+Saved diagnostics
+
+```text
+get_order_details: ok
+search_policy: ok
+get_policy_section: ok
+get_policy_section: ok
+get_order_details · invoked
+get_order_details · recorded
+search_policy · invoked
+search_policy · recorded
+get_policy_section · invoked
+get_policy_section · recorded
+get_policy_section · invoked
+get_policy_section · recorded
+answer · window_verified
+answer · verified
+```
+
+### Test 4 — Conversational context · PASS
+
+**When was it delivered?**
+
+```text
+FC-24096 was delivered on July 21, 2026.
+```
+
+Saved diagnostics
+
+```text
+get_order_details: ok
+get_order_details · invoked
+get_order_details · recorded
+answer · order_verified
+answer · verified
+```
+
+### Test 5 — Unsupported question · PASS
+
+**Does Ferncastle sell pet insurance?**
+
+```text
+I couldn't find information about pet insurance in the available policy. Please check with customer care.
+```
+
+Saved diagnostics
+
+```text
+search_policy: ok
+search_policy · invoked
+search_policy · recorded
+answer · unsupported
+```
+
+The model initiated policy retrieval independently. No unrelated order lookup appeared. The answer described the limits of the available policy without asserting availability or citing unrelated sections. The `policy_fallback` diagnostic was absent. Automated regressions cover fallback activation, which was **not observed live**.
+
+### Test 2 — Order listing · PASS
+
+**List my orders.**
+
+```text
+• FC-24201 — delivered on January 29, 2027, ordered January 20, 2027, parcel delivery, delivery fee $0.00.
+• FC-24096 — delivered on July 21, 2026, ordered July 16, 2026, white glove delivery, delivery fee $99.00.
+• FC-24031 — delivered on April 10, 2026, ordered April 2, 2026, white glove delivery, delivery fee $99.00.
+```
+
+Saved diagnostics
+
+```text
+get_my_orders: ok
+get_my_orders · invoked
+get_my_orders · recorded
+answer · verified
+```
+
+This separate execution supplied the missing evidence of a verified order listing. The earlier run still has no saved diagnostics.
