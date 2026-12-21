@@ -216,44 +216,91 @@ def return_tables(sections):
 
 
 def return_window(question, ref, records, sections):
-    """Evaluate timing only for a uniquely identified ordinary purchase."""
+    """Evaluate timing only for verified items in a single identified order."""
     if len(ref.orders) != 1 or ref.other or not re.search(r"\breturns?\b", question, re.I):
         return None
     if re.search(r"damag|defect|broken|fault|warrant|refund|exchange|previous|already|contacted", question, re.I):
         return None
     order = records.details.get(ref.orders[0], {})
     delivered = order.get("delivered_date")
-    items = [i for i in order.get("items", []) if not ref.sku or i["sku"] == ref.sku]
-    if order.get("status") != "delivered" or not delivered or len(items) != 1 or not items[0].get("sku"):
+    items = [i for i in order.get("items", []) if not ref.sku or i.get("sku") == ref.sku]
+    if (order.get("status") != "delivered" or not delivered or not items
+            or date.fromisoformat(str(delivered)) > TODAY):
         return None
-    item = items[0]
+    # Only expand an unambiguous whole-order request. A named subset needs
+    # its own product resolution, even when the order number is correct.
+    whole = re.fullmatch(
+        r"(?:can (?:i|we) |may i |i(?:'d like| want) to )?return "
+        r"(?:(?:all |both )?(?:the |my )?(?:items|products|everything) (?:in|from|on) )?"
+        r"(?:my |the )?(?:order )?fc-\d+(?: under (?:the )?standard return policy)?[?.]?",
+        " ".join(question.split()), re.I)
+    if whole and "both" in whole[0].lower() and len(items) != 2:
+        return None
+    if len(items) > 1 and (not whole or ref.sku):
+        return None
+    if not whole and not ref.sku:
+        category = (items[0].get("category") or "").lower()
+        named = {word.removesuffix("s") for word in re.findall(r"[a-z]+", question.lower())}
+        if category.removesuffix("s") not in named and not re.search(
+                r"\breturns?\s+(?:(?:my|the|this)\s+)?it\s*\??$", question.strip(), re.I):
+            return None
+
+    sale = {}
+    for number, passages in sections.items():
+        for heading, body in passages:
+            if "final sale" not in heading.lower():
+                continue
+            rule = re.match(r"([a-z -]+) are final sale\. they cannot be returned or exchanged "
+                            r"for a change of mind\b", " ".join(body.lower().split()))
+            if rule:
+                for group in rule[1].split(" and "):
+                    sale.setdefault(group.removesuffix(" items"), set()).add(number)
+    lines, citations = [], []
+    for index, item in enumerate(items, 1):
+        label = item.get("name") or item.get("sku") or f"Item {index}"
+        result = _item_window(item, delivered, sections, sale)
+        if result is None:
+            lines.append(f"{label}: I cannot verify a standard return deadline. Please contact customer care.")
+            continue
+        message, references = result
+        lines.append(f"{label}: {message}")
+        citations.extend(references)
+    if not citations:
+        return None
+    return (f"{ref.orders[0]} was delivered on {readable_date(delivered)}.\n"
+            + "\n".join(lines)
+            + f"\nAs of {readable_date(TODAY)}, this is a timing check only. "
+            "Other return conditions still need confirmation.\nPolicy: "
+            + ", ".join("§" + number for number in dict.fromkeys(citations)))
+
+
+def _item_window(item, delivered, sections, sale):
+    if not item.get("sku"):
+        return None
+    for key, reason in (("clearance", "clearance"), ("made_to_order", "made-to-order")):
+        sources = sale.get(reason, set())
+        if item.get(key) is True and len(sources) == 1:
+            return f"This {reason} item is final sale for change of mind.", sources
+    if item.get("clearance") is not False or item.get("made_to_order") is not False:
+        return None
     category = (item.get("category") or "").lower()
-    if not category or item.get("clearance") is not False or item.get("made_to_order") is not False:
-        return None
-    # An order number alone does not prove that a named product belongs to this order.
-    named = {word.removesuffix("s") for word in re.findall(r"[a-z]+", question.lower())}
-    generic = re.search(r"\breturns?\s+(?:(?:my|the|this)\s+)?(?:it|(?:order\s+)?fc-\d+)\s*\??$",
-                        question.strip(), re.I)
-    if not (ref.sku or category.removesuffix("s") in named or generic):
+    if not category:
         return None
     candidates = set()
     for number, body, link in return_tables(sections):
-        if not any("day 1 is the day after" in rule and "calendar days" in rule
-                   for _, rule in sections.get(link, [])):
+        rules = (" ".join(rule.split()) for _, rule in sections.get(link, []))
+        if not any("day 1 is the day after" in rule and "calendar days" in rule for rule in rules):
             continue
         for label, days in re.findall(r"^(.+?) (\d+) days ", body, re.M):
-            if category in label.lower().split(" and "):
+            labels = label.lower().replace("décor", "decor").split(" and ")
+            if category in labels or (category == "outdoor" and "outdoor furniture" in labels):
                 candidates.add((number, link, int(days)))
     if len(candidates) != 1:
         return None
     number, link, days = candidates.pop()
     deadline = date.fromisoformat(add_days(delivered, days))
-    if date.fromisoformat(str(delivered)) > TODAY:
-        return None
+    expired = TODAY > deadline
     decision = ("The standard change-of-mind return window has closed for new requests."
-                if TODAY > deadline else
-                "You are within the standard return window. Customer care must confirm eligibility.")
-    tense = "was" if TODAY > deadline else "is"
-    return (f"{decision} {item.get('name') or item['sku']} in {ref.orders[0]} was delivered on "
-            f"{readable_date(delivered)}. The {days}-day deadline {tense} {readable_date(deadline)}."
-            f" As of {readable_date(TODAY)}, this is a timing check only.\nPolicy: §{number}, §{link}")
+                if expired else "You are within the standard return window.")
+    tense = "was" if expired else "is"
+    return f"{decision} The {days}-day deadline {tense} {readable_date(deadline)}.", (number, link)

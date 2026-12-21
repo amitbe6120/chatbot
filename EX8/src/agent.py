@@ -188,6 +188,17 @@ def _normalized(text):
     return " ".join(text.split())
 
 
+# Expand only typographic Latin ligatures. Broad compatibility folding
+# can change numeric symbols and is inappropriate for policy quotations.
+_LIGATURES = str.maketrans(dict(zip("ﬀﬁﬂﬃﬄ", ("ff", "fi", "fl", "ffi", "ffl"))))
+
+
+def _quote_matches(quote, body):
+    text = _normalized(body).translate(_LIGATURES)
+    literal = re.escape(quote.translate(_LIGATURES))
+    return re.search(r"(?<!\w)" + literal + r"(?!\w)", text) is not None
+
+
 def _answer(state, raw):
     reply = Reply.model_validate_json(raw)
     for item in reply.evidence:
@@ -245,7 +256,7 @@ def _answer(state, raw):
     for item in reply.evidence:
         quote = _normalized(item.quote)
         passages = state["sections"].get(item.section_id, [])
-        matches = [heading for heading, body in passages if quote in _normalized(body)]
+        matches = [heading for heading, body in passages if _quote_matches(quote, body)]
         if len(quote) < 12 or not matches:
             state["diagnostics"].append(("grounding", "invalid_quote"))
             return STOP

@@ -510,3 +510,120 @@ class PolicyFallbackTests(unittest.TestCase):
         answer = agent.ask("What installation services are available?")
         self.assertNotIn("§7.1", answer)
         self.assertIn("couldn't find", answer)
+
+
+class ReturnEvidenceTests(unittest.TestCase):
+    mock = ConversationTests.mock
+    setUp = ConversationTests.setUp
+    question = "Can I return the items in order FC-12345 under the standard return policy?"
+    sofa = dict(ITEM, name="Cloud seat", category="sofas", clearance=False, made_to_order=False)
+    lamp = dict(sofa, name="Light", sku="FH-LGT-888", category="lighting")
+    table = dict(LiveRegressionTests.table, content=LiveRegressionTests.table["content"].replace(
+        "17 days", "30 days") + "\nLighting 30 days None\nMattresses 90-night trial (see 8.9) None")
+    calendar = LiveRegressionTests.calendar
+    sale = {"section_id": "8.3", "content": "8.3 Final sale items\nMade-to-order items and clearance "
+            "items are final sale. They cannot be returned or exchanged for a change of mind."}
+
+    def run_order(self, items, delivered=date(2026, 8, 5), passages=None, question=None):
+        self.detail.return_value = dict(LiveRegressionTests.delivered, items=items, delivered_date=delivered)
+        self.search.return_value = [self.table] if passages is None else passages
+        self.lookup = self.mock("src.policy_tools.get_policy_section", return_value=[self.calendar])
+        bad = {"section_id": "8.2", "quote": "Lighting | 30 days | None"}
+        self.script = Script(calls(DETAIL, SEARCH), final("both", "Return rules apply.", bad))
+        self.agent = Conversation("C-107", model=self.script)
+        return self.agent.ask(question or self.question)
+
+    def test_two_expired(self):
+        answer = self.run_order([self.sofa, self.lamp])
+        for part in ("Cloud seat", "Light", "August 5, 2026", "September 4, 2026",
+                     "February 15, 2027", "closed", "§8.2", "§2.4"):
+            self.assertIn(part, answer)
+        self.assertEqual(answer.count("September 4, 2026"), 2)
+        self.assertEqual(len(self.script.prompts), 1)
+        self.lookup.assert_called_once_with(section_id="2.4")
+        self.assertEqual(self.detail.call_args.args[0]._customer, "C-107")
+
+    def test_different_windows(self):
+        answer = self.run_order([self.sofa, dict(self.lamp, category="beds")], date(2027, 2, 1))
+        for part in ("within the standard", "closed", "March 3, 2027", "February 6, 2027", "timing"):
+            self.assertIn(part, answer)
+
+    def test_mixed_final_sale(self):
+        answer = self.run_order([self.sofa, dict(self.lamp, clearance=True),
+                                 dict(self.sofa, sku="FH-SOF-789", made_to_order=True)],
+                                date(2027, 2, 1), [self.table, self.calendar, self.sale])
+        self.assertEqual(answer.count("final sale"), 2)
+        self.assertIn("§8.3", answer)
+        self.assertEqual(answer.count("within the standard"), 1)
+
+    def test_trial_and_unknown(self):
+        answer = self.run_order([self.sofa, dict(self.lamp, category="mattresses"),
+                                 dict(self.sofa, sku="FH-SOF-780", clearance=None)])
+        self.assertEqual(answer.count("closed"), 1)
+        self.assertEqual(answer.count("cannot verify"), 2)
+
+    def test_no_sale_evidence(self):
+        answer = self.run_order([self.sofa, dict(self.lamp, clearance=True)])
+        self.assertNotIn("final sale", answer)
+        self.assertIn("cannot verify", answer)
+
+    def test_conflicting_periods(self):
+        conflict = dict(self.table, content=self.table["content"] + "\nLighting 7 days None")
+        answer = self.run_order([self.sofa, self.lamp], passages=[conflict, self.calendar])
+        self.assertIn("cannot verify", answer)
+        self.assertEqual(answer.count("closed"), 1)
+
+    def test_wrong_product(self):
+        self.assertEqual(self.run_order([self.sofa, self.lamp],
+                                        question="Can I return my desk in FC-12345?"), STOP)
+
+    def test_no_valid_clock_or_quote(self):
+        answer = self.run_order([self.sofa, self.lamp], delivered=None)
+        self.assertEqual(answer, STOP)
+        self.assertIn(("grounding", "invalid_quote"), self.agent.last_diagnostics)
+        self.assertEqual(len(self.script.prompts), 2)
+        self.assertNotIn("Lighting |", str((self.agent._history, self.agent.last_diagnostics)))
+
+    def cite(self, *evidence):
+        self.search.return_value = [self.table, self.calendar]
+        agent = Conversation("C-107", model=Script(calls(SEARCH),
+                             final("policy", "Return windows.", *evidence)))
+        answer = agent.ask("What are the return windows?")
+        if answer == STOP:
+            self.assertIn(("grounding", "invalid_quote"), agent.last_diagnostics)
+        return answer
+
+    def test_table_and_calendar(self):
+        answer = self.cite({"section_id": "8.2", "quote": "Lighting\n 30\t days\u00a0None"},
+                           {"section_id": "2.4", "quote": "Count calendar days."})
+        self.assertIn("§8.2", answer)
+        self.assertIn("§2.4", answer)
+
+    def test_pdf_wrap(self):
+        self.assertNotEqual(self.cite({"section_id": "8.2", "quote":
+            "delivery date of the item (see 2.4):"}), STOP)
+
+    def test_pdf_ligature(self):
+        self.table = dict(self.table, content=self.table["content"] + "\nConﬁrm the return date.")
+        self.assertNotEqual(self.cite({"section_id": "8.2", "quote": "Confirm the return date."}), STOP)
+
+    def test_wrong_section(self):
+        self.assertEqual(self.cite({"section_id": "8.2", "quote": "Count calendar days."}), STOP)
+
+    def test_only_one_bad_citation(self):
+        self.assertEqual(self.cite({"section_id": "8.2", "quote": "Lighting 30 days None"},
+                                   {"section_id": "2.4", "quote": "Count business days."}), STOP)
+
+    def test_fabricated_row(self):
+        for quote in ("Lighting | 30 days | None", "Lighting 31 days None", "Lighting thirty days None"):
+            self.assertEqual(self.cite({"section_id": "8.2", "quote": quote}), STOP)
+
+    def test_sale_scope(self):
+        limited = dict(self.sale, content=self.sale["content"].replace("Made-to-order items and ", ""))
+        answer = self.run_order([dict(self.sofa, made_to_order=True), dict(self.lamp, clearance=True)],
+                                passages=[self.table, self.calendar, limited])
+        self.assertIn("Cloud seat: I cannot verify", answer)
+        self.assertEqual(answer.count("final sale"), 1)
+
+    def test_no_partial_number(self):
+        self.assertEqual(self.cite({"section_id": "8.2", "quote": "0 days None\nBeds"}), STOP)
