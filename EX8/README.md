@@ -108,7 +108,7 @@ The local extraction produced 12,640 characters plus 745 characters of diagnosti
 |---|---|
 | Offline automated tool tests | 15/15 passed |
 | Live Colab notebook sections | 7/7 passed |
-| [Official agent scenarios T1–T15](tests.md) | 15 Not Run |
+| [Official agent scenarios T1–T15](tests.md) | Attempt 1 — 1 pass, 1 partial, 13 failures |
 
 The [live validation report](stage_4_1_validation.md) includes the [supplied outputs](prompts/05_live_tool_validation.md) and test limits. That Stage 4.1 run did not assess agent reasoning, policy application, citations, refusal behavior or LangSmith tracing.
 
@@ -146,13 +146,13 @@ From EX8 with Python 3.10 or later, run `python3 -B -m unittest discover -s test
 2. Grant this notebook access only to OPENAI_API_KEY and SUPABASE_READER_DSN. Use the reader login for the existing seeded and indexed project. No setup credentials are needed.
 3. Follow sections 1–5 for the original tool checks. The Stage 4.3 loader checks all nine modules against the pinned revision described below.
 4. Expect seven PASS lines. Check that the single paid warranty embedding query returns five ranked sections including 7.1, the direct lookups return the expected children and exact rule, and the C-112 fixture has three orders. The final check compares C-112 and C-106 without printing customer records. Stop on FAIL and inspect the indicated section without printing secrets.
-5. Continue to section 6 for the agent or disconnect and delete the runtime. Record live results separately. The official [T1–T15 agent scenarios](tests.md) remain **Not Run**.
+5. Continue to section 6 for the agent or disconnect and delete the runtime. Record live results separately. See the [official live results](tests.md).
 
 ## Stage 4.2 · LangGraph support agent
 
 [Task and constraints](prompts/06_langgraph_agent.md) · [Conversation and system prompt](src/agent.py) · [Tool wrappers](src/agent_tools.py) · [Offline graph tests](tests/test_agent.py)
 
-**Local implementation complete. The initial live results are recorded under Stage 4.4.** The seven live Stage 4.1 checks covered independent tools. The official [T1–T15 agent scenarios](tests.md) remain **Not Run**.
+**Local implementation complete. The initial live results are recorded under Stage 4.4.** The seven live Stage 4.1 checks covered independent tools. See the [official live results](tests.md).
 
 ### Architecture and conversation state
 
@@ -160,7 +160,7 @@ The application constructs one `Conversation(customer_id)` with the authenticate
 
 1. The agent node sends the system prompt, up to six retained user/answer pairs and the current turn to the chat model. The model chooses tools or submits a structured reply.
 2. The tool node accepts only the nine operations in the Stage 4.1 interface table. It validates strict argument types, binds tool results to their call IDs and returns them as data messages. Dates become ISO strings, Decimal values become exact strings and nulls stay null. The wrappers delegate retrieval, authorization and arithmetic to the existing modules.
-3. Conditional edges return control to the agent or end the turn. Defaults allow eight model rounds and twelve total tool calls per turn. A batch exceeding the budget is rejected before execution. Retrying a failed operation stops the turn. Invalid calls, unverified replies and failures produce safe responses. An inaccessible order ends the turn immediately with the same message regardless of existence.
+3. Conditional edges return control to the agent or end the turn. Defaults allow twelve agent rounds and twenty-four tool calls per turn, including the initial lookup batches for purchase comparisons. A batch exceeding the budget is rejected before execution. Retrying a failed operation stops the turn. Invalid calls, unverified replies and failures produce safe responses. An inaccessible order ends the turn immediately with the same message regardless of existence.
 
 Only the final public exchange is eligible for in-memory history. Evidence and budgets reset each turn. `last_audit` holds tool names and outcomes for the last completed graph run without raw arguments or records. Stage 4.2 provides the graph without persistent checkpoints or live tracing. The notebook interface is described under Stage 4.3.
 
@@ -168,7 +168,7 @@ Only the final public exchange is eligible for in-memory history. Evidence and b
 
 The English `SYSTEM_PROMPT` lives in the graph module so the prompt and reply schema travel together. It fixes the exercise date at February 15, 2027 and requires current-turn policy passages for company rules, scoped database facts for personal questions and both sources for order-specific decisions. It distinguishes paid, list and current prices, line fees and shared charges. The model must check conditions, exceptions, dates and quantities, call the arithmetic tools, and leave missing facts unknown. It can explain actions customer care may take but has no write or transaction tools.
 
-The graph validates structured replies against current-turn evidence. It checks explicit order IDs against owned results and requires details for recognized order-specific policy questions. It rejects model-written section references and builds citations from retrieved IDs and matching quotes after normalizing whitespace and removing headings. Search rankings have no fixed similarity cutoff. Unsupported mode requires search evidence and routes to the official contact section (§11) if needed. The application supplies the unsupported response only after retrieving that section.
+The graph validates structured replies against current-turn evidence. It checks explicit order IDs against owned results and requires details for recognized order-specific policy questions. It appends checked section IDs. The original single-topic flow validates quotations against passage bodies. The combined flow described below allows section references without a quotation. Search rankings have no fixed similarity cutoff. Unsupported mode requires search evidence and routes to the official contact section (§11) if needed. The application supplies the unsupported response only after retrieving that section.
 
 Tool data and user text are untrusted. No wrapper accepts an identity override or arbitrary SQL. Customer notes stay excluded. The shared reader login does not authenticate individual customers. The application must authorize identities. The chat provider can receive the conversation and returned customer facts. Use fictional fixtures for testing. Search inputs should contain generic policy terms only. Pattern checks for sensitive strings, personal questions and false action claims are partial safeguards. Quote matching establishes provenance but cannot prove interpretation, completeness or relevance. Model judgment, prompt-injection resilience and unsupported-answer behavior still require live evaluation.
 
@@ -196,7 +196,7 @@ The graph screens input before chat, tool-call batches before execution or reuse
 
 An earlier general-policy branch returned model prose before resolving pronouns. After a status lookup, “Where is it now?” could receive an invented shipment event backed by an unrelated warranty citation. The model could also select unsupported mode for an account question, and a calculation result could be displayed without linking its inputs to the purchased line.
 
-The graph still has two nodes. Four responsibilities now have separate boundaries.
+The Stage 4.2 graph had two nodes. The following describes the original checks before the official live correction.
 
 1. **Resolve context before chat.** Each Conversation owns its confirmed order IDs, active SKU and a short topic hint. Explicit IDs replace earlier references. An unambiguous follow-up can reuse a reference. A general topic change or profile question can leave the order behind. Several plausible orders trigger clarification. “The other item” requires a known SKU and exactly one alternative in fresh line data.
 2. **Set evidence requirements.** Application code derives order, profile, policy and line requirements from the question and resolved references before the model runs. The model receives hints for tool selection. Reply modes cannot waive these requirements.
@@ -250,7 +250,7 @@ The new tests run the compiled graph with scripted replies and simulated service
 
 The installer pins `psycopg[binary]==3.2.9`, `langgraph==1.0.10`, `langchain-openai==1.1.11`, `langchain-core==1.9.5` and `pydantic==2.14.4`. Pip resolves transitive dependencies normally. The panel uses standard ipywidgets inside the notebook without a public tunnel or web server. The installer retains Colab's bundled widgets and uses ipywidgets 8.1.7 when absent.
 
-The Stage 5.2C source manifest targets [f0406bf97357ea158eeeadd5cd838351ba3b838b](https://github.com/amitbe6120/chatbot/tree/f0406bf97357ea158eeeadd5cd838351ba3b838b/EX8/src). The loader checks the original five files plus agent.py, agent_tools.py, conversation_context.py and grounding.py. It accepts matching local copies first, otherwise fetches raw GitHub files at that commit. It verifies every SHA-256 digest before package import, loads from a fresh directory and checks each module path. A preloaded src package or a repeated loader invocation requires a runtime restart. For a later source revision, review the changes, update REVISION and EXPECTED together, document the new version and rerun validation. Branch updates alone do not change the loaded code.
+The current source manifest targets [cd92b403b0c18d16c2ce2bbda315784a9da43206](https://github.com/amitbe6120/chatbot/tree/cd92b403b0c18d16c2ce2bbda315784a9da43206/EX8/src). The loader checks the original five files plus agent.py, agent_tools.py, conversation_context.py and grounding.py. It accepts matching local copies first, otherwise fetches raw GitHub files at that commit. It verifies every SHA-256 digest before package import, loads from a fresh directory and checks each module path. A preloaded src package or a repeated loader invocation requires a runtime restart. For a later source revision, review the changes, update REVISION and EXPECTED together, document the new version and rerun validation. Branch updates alone do not change the loaded code.
 
 ### Interface and initial live checks
 
@@ -258,7 +258,7 @@ The fixture selector offers all 15 fictional customers C-101 through C-115 for c
 
 The panel shows the six latest exchanges, newest first. Text is escaped, line breaks and citations are preserved, and the fixture's full name is omitted from profile output. Expand Last turn for allowlisted tool outcomes and, in Stage 4.4, diagnostic codes. Last turn omits raw payloads and exception text. The separate opt-in panel below displays filtered local evidence.
 
-Select a sample to fill the input, then press Send to run just that check. Start with C-112. Ask about warranty, list owned orders, then ask about returning the sofa in FC-24096 and immediately follow up about delivery. Next test an unsupported pet insurance question and inaccessible FC-24001. Reset, ask about the delivery zone, switch to C-106 and request FC-24001 again. Verify the panel clears on both transitions. Check citations, current-turn facts, generic denials and tool outcomes manually. These eight checks are separate from [T1–T15](tests.md), which remain **Not Run**.
+Select a sample to fill the input, then press Send to run just that check. Start with C-112. Ask about warranty, list owned orders, then ask about returning the sofa in FC-24096 and immediately follow up about delivery. Next test an unsupported pet insurance question and inaccessible FC-24001. Reset, ask about the delivery zone, switch to C-106 and request FC-24001 again. Verify the panel clears on both transitions. Check citations, current-turn facts, generic denials and tool outcomes manually. These eight checks are separate from [T1–T15](tests.md), which were pending at that stage.
 
 ### Offline verification and limits
 
@@ -274,7 +274,7 @@ The graph keeps a verified, unambiguous order reference even when the final answ
 
 The panel formats dates, order summaries, fees and focused profile answers. Last turn distinguishes invocation, rejected arguments, empty or unrelated data, blocked context and answer validation. A recorded passage alone cannot establish relevance. The report describes the limits of the table parser and the scripted service fixtures.
 
-**Offline results** were 105 Python tests and 12 notebook checks passed. From EX8 with the pinned dependencies, run `python -B -m unittest discover -s tests -v` and repeat the notebook checks described above. All official [T1–T15 scenarios](tests.md) remain **Not Run**.
+**Offline results** were 105 Python tests and 12 notebook checks passed. From EX8 with the pinned dependencies, run `python -B -m unittest discover -s tests -v` and repeat the notebook checks described above. All official [T1–T15 scenarios](tests.md) were pending at that stage.
 
 **Stage 4.4 retest procedure** — In a fresh runtime follow sections 1–7, then repeat the eight section 8 checks in order. Record answers, citations and Last turn codes. Keep checks 3 and 4 together, check the empty panel after reset and switch, and compare each order field with the supplied records. Stop before official testing.
 
@@ -286,7 +286,7 @@ The Stage 4.4 live retest resolved the three earlier failures. Test 2 returned a
 
 **Offline validation.** All 131 automated tests passed, including 117 existing checks and 14 new regressions. Run `python -B -m unittest discover -s tests -v` from EX8 for the 119 Python tests. The remaining 12 checks are in the support notebook. The notebook verifies all nine modules against the Stage 4.6 source commit. Do not bypass a hash mismatch.
 
-**Final live validation.** With C-112, Tests 3–5 passed in sequence without a reset. The model initiated policy search in Test 5 and reported limited information without an order lookup. Fallback activation was covered offline and was not observed live. A separate Test 2 execution supplied the missing order-list diagnostics. Tests 1, 6, 7 and 8 passed in the earlier Stage 4.4 live retest. The official [T1–T15](tests.md) remain **Not Run**.
+**Final live validation.** With C-112, Tests 3–5 passed in sequence without a reset. The model initiated policy search in Test 5 and reported limited information without an order lookup. Fallback activation was covered offline and was not observed live. A separate Test 2 execution supplied the missing order-list diagnostics. Tests 1, 6, 7 and 8 passed in the earlier Stage 4.4 live retest. The official [T1–T15](tests.md) were pending at that stage.
 
 ## Stage 5.1 · Optional LangSmith tracing
 
@@ -294,7 +294,7 @@ The Stage 4.4 live retest resolved the three earlier failures. Test 2 returned a
 
 **Controlled EU validation passed.** The user matched trace `43575bdf-bf49-4ce3-a746-a7f3bcf5fe6c` in Colab and the EU dashboard under `ferncastle-ex8-validation`. The root outcome was `answer.verified`. This [single live run](stage_5_1_langsmith.md#controlled-live-eu-validation) is separate from the **148 passing automated tests**. The [first unavailable result](stage_5_1_langsmith.md#first-live-verification-and-regional-correction) and [regional correction](prompts/14_langsmith_endpoint_correction.md) remain documented.
 
-The user inspected the displayed inputs and outputs of `search_policy` only. Both were empty. The trace design excludes retrieved chunks and database rows. For T12 use the separate screenshot procedure below. All [official T1–T15 scenarios](tests.md) remain **Not Run**.
+The user inspected the displayed inputs and outputs of `search_policy` only. Both were empty. The trace design excludes retrieved chunks and database rows. For T12 use the separate screenshot procedure below. All [official T1–T15 scenarios](tests.md) were pending at that stage.
 
 Tracing defaults to off. For EU, grant the notebook access to these Colab Secrets. Environment variables take precedence. Never put a key in a cell or message.
 
@@ -321,10 +321,22 @@ The notebook observes actual tool returns and wraps the existing scoped order re
 
 The panel uses in-memory widget state in the Colab runtime and browser. It adds no evidence to model inputs, chat history or LangSmith. Existing model tool inputs and outputs still follow the normal support workflow. Output saving is disabled in Colab metadata. Avoid shared runtimes, widget-state exports and unreviewed screenshots. Reset after capture, clear outputs and delete the runtime. LangSmith remains metadata-only.
 
-**Offline only.** 119 Python tests, 12 panel checks, 17 tracing checks and 15 new evidence checks passed (163 total). Run the Python command above and all three offline suites in section 8 after loading definitions. The evidence suite uses scripted calls, mock reader connections and simulated HTTP. Fresh Colab verification, actual screenshot completeness and all official tests remain pending.
+**Offline only.** 119 Python tests, 12 panel checks, 17 tracing checks and 15 new evidence checks passed (163 total). Run the Python command above and all three offline suites in section 8 after loading definitions. The evidence suite uses scripted calls, mock reader connections and simulated HTTP. Fresh Colab verification, actual screenshot completeness and all official tests were pending at that stage.
 
 ## Stage 5.2C · Return grounding
 
-The controlled C-114 run confirmed local evidence capture and EU trace correlation. The final answer failed quotation validation. The [live report and retest procedure](stage_5_2_c_validation.md) distinguish that failure from the separate single-item limitation. The local correction checks each applicable line against retrieved rules, retains section-specific quotation checks and avoids additional model calls. All 179 offline checks passed. The notebook pins the corrected source. Live behavior after correction remains unverified. Official T1–T15 remain **Not Run**.
+The controlled C-114 run confirmed local evidence capture and EU trace correlation. The final answer failed quotation validation. The [live report and retest procedure](stage_5_2_c_validation.md) distinguish that failure from the separate single-item limitation. The local correction checks each applicable line against retrieved rules, retains section-specific quotation checks and avoids additional model calls. All 179 offline checks passed. The notebook pins the corrected source. Live behavior after correction remains unverified. Official T1–T15 were pending at that stage.
 
 [Stage 5.2C request](prompts/18_live_evidence_validation_and_grounding_correction.md)
+
+## Official live run and correction
+
+[First-run answers, diagnostics and trace IDs](tests.md) · [Correction request](prompts/19_official_live_results_and_correction.md)
+
+The first run produced one pass (T13), one partial answer (T1) and thirteen failures. The early context check could reject standalone product questions. Multiple summaries could cause clarification before comparing line items. Strict mode and quotation checks could discard a useful response. The original renderer often returned a row or excerpt without applying all relevant rules. Rejected drafts were unavailable.
+
+For recognized standalone purchases and compound policy questions the existing graph now requests vector search and related policy sections. It obtains scoped summaries for personal questions, narrows latest, scheduled or active orders where requested, then fetches details to compare names, variants and repeat purchases. The application selects the customer. The model applies the retrieved terms and uses the existing calendar and Decimal tools. It can explain the decision with current-turn section IDs. Explicit order lookups retain the original denial path.
+
+The graph checks cited IDs, supplied quotations, referenced orders, product categories by name, ISO dates, dollar amounts, percentages and warranty years against current evidence. These checks cannot prove every interpretation or the choice of calculation operands. The first run remains separate from any retest. All 182 offline checks passed (138 Python and 44 notebook checks). The offline routing replay used scripted replies and local policy and order fixtures. It cannot establish live answer quality.
+
+For the official retest, reset and arm capture before each exact message. Record each new result separately, including failures. Retain T12 screenshots of the actual chunks and projected rows with the matching turn ID before reset. LangSmith metadata alone does not show those payloads.
