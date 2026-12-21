@@ -292,10 +292,19 @@ The Stage 4.4 live retest resolved the three earlier failures. Test 2 returned a
 
 [Setup, privacy and verification](stage_5_1_langsmith.md) · [Request](prompts/13_langsmith_integration.md) · [Support notebook](Ferncastle_Support.ipynb)
 
-**Offline checks passed. Live tracing is unverified.** The notebook wraps the existing pinned conversation. The 131 existing tests and 11 tracing checks are separate from live verification and the official [T1–T15](tests.md), which remain **Not Run**.
+**Live delivery remains unconfirmed.** The first [Stage 5.1 live attempt](stage_5_1_langsmith.md#first-live-verification-and-regional-correction) answered the warranty question correctly but reported tracing unavailable. The published adapter used US while the user's dashboard was EU. The [regional correction](prompts/14_langsmith_endpoint_correction.md) adds endpoint selection and safe diagnostics. All 142 existing and six new tests passed offline. The official [T1–T15](tests.md) remain **Not Run**.
 
-Tracing defaults to off. For a dedicated US workspace, grant the notebook access to Colab Secrets named `LANGSMITH_TRACING` (true), `LANGSMITH_PROJECT` (ferncastle-ex8-validation) and `LANGSMITH_API_KEY` (a scoped key). Local environment variables take precedence. Never save credentials in notebook cells. Use a fresh runtime and run sections 1–7 including 6A. Initialization shows configuration status without making a trace request.
+Tracing defaults to off. For the next EU retest, grant the corrected notebook access to these Colab Secrets. Environment variables take precedence. Never put a key in a cell or message.
 
-Send a fictional support question. In **Last turn**, match the random UUID in the LangSmith project. Inspect the graph, chat and tool timings and validation codes. The trace omits conversation text, customer and order identifiers, database content, tool arguments and results, credentials and raw errors. Tool names and outcomes still reveal general activity. Restrict access. Reset clears local history only.
+| Setting | Value |
+|---|---|
+| LANGSMITH_TRACING | `true` |
+| LANGSMITH_PROJECT | `ferncastle-ex8-validation` |
+| LANGSMITH_ENDPOINT | `https://eu.api.smith.langchain.com` |
+| LANGSMITH_API_KEY | A trace-write key scoped to the intended EU workspace |
 
-If disabled or unavailable, the agent remains usable. Check secret grants, project spelling, workspace scope and US endpoint connectivity. An accepted request still needs dashboard verification. Restart after changing settings. Use false to disable tracing. The [validation guide](stage_5_1_langsmith.md) covers the offline rehearsal, privacy limits and live checks.
+For US use `https://api.smith.langchain.com` (the default when omitted). Only these exact HTTPS origins with an optional single trailing slash are accepted. Invalid values disable export. No redirects or cross-region retries are allowed.
+
+Start a fresh runtime and run sections 1–7 including 6A. Before sending, confirm **Optional LangSmith tracing · configured · EU**. Repeat the C-112 sofa-frame warranty question. Match the new Last turn UUID in the [EU dashboard](https://eu.smith.langchain.com/) under the intended project. An accepted request still needs dashboard verification. Check that the graph, chat, search and validation outcomes appear without messages, identifiers, records or raw errors.
+
+If unavailable, use the [failure categories and troubleshooting guide](stage_5_1_langsmith.md#failure-categories) and restart after changes. Use false to disable tracing. Support remains usable without export. Workspace access and retention matter because tool names and outcomes reveal general activity. Reset clears only local state.
