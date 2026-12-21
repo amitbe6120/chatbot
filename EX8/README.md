@@ -110,7 +110,7 @@ The local extraction produced 12,640 characters plus 745 characters of diagnosti
 | Live Colab notebook sections | 7/7 passed |
 | [Official agent scenarios T1–T15](tests.md) | 15 Not Run |
 
-The [live validation report](stage_4_1_validation.md) includes the [supplied outputs](prompts/05_live_tool_validation.md) and test limits. Agent reasoning, policy application, citations, refusal behavior and LangSmith tracing remain unvalidated.
+The [live validation report](stage_4_1_validation.md) includes the [supplied outputs](prompts/05_live_tool_validation.md) and test limits. That Stage 4.1 run did not assess agent reasoning, policy application, citations, refusal behavior or LangSmith tracing.
 
 The [support notebook](Ferncastle_Support.ipynb) validates independent Python tools. The [Stage 4.1 prompt](prompts/04_agent_tools.md) specifies their scope. Stage 4.3 retains these seven checks in sections 3–5 of the same notebook and adds the interactive graph in sections 6–7.
 
@@ -292,9 +292,11 @@ The Stage 4.4 live retest resolved the three earlier failures. Test 2 returned a
 
 [Setup, privacy and verification](stage_5_1_langsmith.md) · [Request](prompts/13_langsmith_integration.md) · [Support notebook](Ferncastle_Support.ipynb)
 
-**Live delivery remains unconfirmed.** The first [Stage 5.1 live attempt](stage_5_1_langsmith.md#first-live-verification-and-regional-correction) answered the warranty question correctly but reported tracing unavailable. The published adapter used US while the user's dashboard was EU. The [regional correction](prompts/14_langsmith_endpoint_correction.md) adds endpoint selection and safe diagnostics. All 142 existing and six new tests passed offline. The official [T1–T15](tests.md) remain **Not Run**.
+**Controlled EU validation passed.** The user matched trace `43575bdf-bf49-4ce3-a746-a7f3bcf5fe6c` in Colab and the EU dashboard under `ferncastle-ex8-validation`. The root outcome was `answer.verified`. This [single live run](stage_5_1_langsmith.md#controlled-live-eu-validation) is separate from the **148 passing automated tests**. The [first unavailable result](stage_5_1_langsmith.md#first-live-verification-and-regional-correction) and [regional correction](prompts/14_langsmith_endpoint_correction.md) remain documented.
 
-Tracing defaults to off. For the next EU retest, grant the corrected notebook access to these Colab Secrets. Environment variables take precedence. Never put a key in a cell or message.
+The user inspected the displayed inputs and outputs of `search_policy` only. Both were empty. The trace design excludes retrieved chunks and database rows. During Stage 5.2, review the assignment’s T12 evidence requirements before collecting evidence. All [official T1–T15 scenarios](tests.md) remain **Not Run**.
+
+Tracing defaults to off. For EU, grant the notebook access to these Colab Secrets. Environment variables take precedence. Never put a key in a cell or message.
 
 | Setting | Value |
 |---|---|
@@ -303,7 +305,7 @@ Tracing defaults to off. For the next EU retest, grant the corrected notebook ac
 | LANGSMITH_ENDPOINT | `https://eu.api.smith.langchain.com` |
 | LANGSMITH_API_KEY | A trace-write key scoped to the intended EU workspace |
 
-For US use `https://api.smith.langchain.com` (the default when omitted). Only these exact HTTPS origins with an optional single trailing slash are accepted. Invalid values disable export. No redirects or cross-region retries are allowed.
+For US use `https://api.smith.langchain.com` (the default when omitted). Only these exact HTTPS origins with an optional single trailing slash are accepted. Leading or trailing whitespace caused `unavailable · invalid` in Colab. Correct the secret itself and restart. Invalid values disable export. No redirects or cross-region retries are allowed.
 
 Start a fresh runtime and run sections 1–7 including 6A. Before sending, confirm **Optional LangSmith tracing · configured · EU**. Repeat the C-112 sofa-frame warranty question. Match the new Last turn UUID in the [EU dashboard](https://eu.smith.langchain.com/) under the intended project. An accepted request still needs dashboard verification. Check that the graph, chat, search and validation outcomes appear without messages, identifiers, records or raw errors.
 

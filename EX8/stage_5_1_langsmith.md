@@ -1,6 +1,6 @@
 # Stage 5.1 · Optional LangSmith tracing
 
-**Live trace delivery remains unverified.** See the [first live result and correction](#first-live-verification-and-regional-correction). The [request](prompts/13_langsmith_integration.md) starts from [Stage 4 completion](https://github.com/amitbe6120/chatbot/commit/0378bc79f2aebe9fc861cf56fa0df72213a08301). The [support notebook](Ferncastle_Support.ipynb) still verifies nine modules from [the Stage 4.6 source](https://github.com/amitbe6120/chatbot/tree/d4206436d9d787ef5d31ef9e7af412a3dca733e1/EX8/src).
+**[Controlled EU delivery and dashboard visibility verified](#controlled-live-eu-validation).** See the [first live result and correction](#first-live-verification-and-regional-correction). The [request](prompts/13_langsmith_integration.md) starts from [Stage 4 completion](https://github.com/amitbe6120/chatbot/commit/0378bc79f2aebe9fc861cf56fa0df72213a08301). The [support notebook](Ferncastle_Support.ipynb) still verifies nine modules from [the Stage 4.6 source](https://github.com/amitbe6120/chatbot/tree/d4206436d9d787ef5d31ef9e7af412a3dca733e1/EX8/src).
 
 ## Setup and scope
 
@@ -103,6 +103,71 @@ These are diagnostic categories, not definitive causes. The panel displays a cat
 
 ### Regional offline results and next live check
 
-**148 tests passed offline** including 119 Python, 12 panel, 11 original tracing and six regional tests. The previous tracing fixture now selects an allowed US host. A new negative test verifies that the old untrusted test URL prevents any connection. Other cases cover EU routing, Colab and environment precedence, missing or denied settings, malformed origins, redirects, status and exception categories, privacy and continued support responses. The EU panel rehearsal used mocked transport and blocked sockets. No live EU delivery has been verified.
+**148 tests passed offline** including 119 Python, 12 panel, 11 original tracing and six regional tests. The previous tracing fixture now selects an allowed US host. A new negative test verifies that the old untrusted test URL prevents any connection. Other cases cover EU routing, Colab and environment precedence, missing or denied settings, malformed origins, redirects, status and exception categories, privacy and continued support responses. The EU panel rehearsal used mocked transport and blocked sockets. Live EU delivery was still unverified at that point.
 
 Use a fresh runtime with the corrected notebook and the existing reader and OpenAI secrets. Set `LANGSMITH_TRACING=true`, `LANGSMITH_PROJECT=ferncastle-ex8-validation`, `LANGSMITH_ENDPOINT=https://eu.api.smith.langchain.com` and grant access to a dedicated EU workspace key under `LANGSMITH_API_KEY`. Run sections 1–7 including 6A. Require **configured · EU** before sending the same question as C-112. Save the safe outcome and new UUID. In the [EU dashboard](https://eu.smith.langchain.com/), confirm that the project contains that exact trace, inspect the graph, chat, policy search and validation steps, and check that private payloads are absent. A 2xx alone is insufficient. Record the new observation separately from the original attempt.
+
+## Controlled live EU validation
+
+**PASS for one live trace.** The user ran the [published regional notebook](https://github.com/amitbe6120/chatbot/blob/17a5a11a8dea8ec0c1aaada6a00a9b69df8a9860/EX8/Ferncastle_Support.ipynb) in Colab and manually verified the result in the EU dashboard. This observation is separate from the 148 automated tests above. The [user’s report](prompts/15_final_langsmith_live_validation.md) is the source of these observations. The user retained the screenshots. They were not independently reviewed here.
+
+### Configuration troubleshooting
+
+The first EU initialization displayed `Optional LangSmith tracing · unavailable · invalid`. A temporary Colab diagnostic returned these values.
+
+- Environment variable exists: False
+- Environment matches EU: False
+- Secret accessible: True
+- Secret matches EU: False
+- Secret matches after trimming: True
+- Detected region: invalid
+
+The accessible `LANGSMITH_ENDPOINT` secret matched the EU origin only after trimming. The user manually removed surrounding whitespace without changing application code. This explains the invalid EU configuration. The earlier US-only delivery failure had no error category and its exact cause remains unknown.
+
+```text
+PASS | Support agent initialized for C-112
+Optional LangSmith tracing · configured · EU
+```
+
+### Live exchange
+
+C-112 asked **How long is the warranty on sofa frames?**
+
+Actual answer
+
+```text
+Frames and structure 10 years sofas, armchairs, beds, tables, chairs, storage Our warranty covers defects in materials and workmanship, counted from the delivery date Under the warranty we repair or replace the defective part or item, at our choice.
+Policy: §7.1
+```
+
+Colab diagnostics
+
+```text
+search_policy: ok
+search_policy · invoked
+search_policy · recorded
+answer · verified
+LangSmith · accepted · 43575bdf-bf49-4ce3-a746-a7f3bcf5fe6c
+```
+
+The response correctly gave the 10-year frame warranty and cited §7.1. Its wording read like a table row and ran several sentences together. Evaluate clarity and focus during official testing.
+
+### EU dashboard verification
+
+The user found the root run **Ferncastle support** in **ferncastle-ex8-validation**. The dashboard UUID `43575bdf-bf49-4ce3-a746-a7f3bcf5fe6c` exactly matched the Colab acknowledgement. The root outcome was `answer.verified`.
+
+Observed run hierarchy and displayed durations
+
+- LangGraph.agent: 2.71 seconds
+  - chat: 2.71 seconds
+- LangGraph.tools: 1.57 seconds
+  - search_policy: 1.57 seconds
+- LangGraph.agent: 5.28 seconds
+  - chat: 5.27 seconds
+- validation: 0.00 seconds
+
+### Privacy and open questions
+
+- The user inspected the `search_policy` run. The dashboard displayed **No inputs** and **No outputs**. Neither the search query nor the retrieved text appeared in those fields. The manual privacy check did not cover every run or field.
+- The adapter deliberately excludes retrieved policy chunks and database rows from trace payloads. This warranty turn did not exercise a database lookup. During Stage 5.2, review the assignment’s T12 evidence requirements and determine how to collect the required evidence safely without exposing private records. All [T1–T15](tests.md) remain **Not Run**.
+- The dashboard displayed a deprecated API endpoint warning associated with the existing API key. Whether the warning applies to this tracing implementation remains an open compatibility question.
