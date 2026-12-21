@@ -2,7 +2,7 @@
 
 The bot will answer customer questions by retrieving Ferncastle Home policy passages and applying them to the signed-in customer's Supabase orders. The seed defines **2027-02-15** as the exercise date.
 
-**Stage 4.4 live retest pending.** The [validation report](stage_4_4_validation.md) separates the first live run from the offline corrections. The notebook loads the corrected source automatically.
+**Stage 4.6 published. Focused live retest pending.** The [live retest](stage_4_6_validation.md) of Stage 4.4 yielded six full passes, one functional pass without saved diagnostics, one partial pass and zero complete failures. The support notebook now loads Stage 4.6.
 
 ## Stage 1 materials
 
@@ -250,7 +250,7 @@ The new tests run the compiled graph with scripted replies and simulated service
 
 The installer pins `psycopg[binary]==3.2.9`, `langgraph==1.0.10`, `langchain-openai==1.1.11`, `langchain-core==1.9.5` and `pydantic==2.14.4`. Pip resolves transitive dependencies normally. The panel uses standard ipywidgets inside the notebook without a public tunnel or web server. The installer retains Colab's bundled widgets and uses ipywidgets 8.1.7 when absent.
 
-The Stage 4.4 source manifest targets [124057bcd6e04737a4bf1cf9bc81a4355af6aa52](https://github.com/amitbe6120/chatbot/tree/124057bcd6e04737a4bf1cf9bc81a4355af6aa52/EX8/src). The loader checks the original five files plus agent.py, agent_tools.py, conversation_context.py and grounding.py. It accepts matching local copies first, otherwise fetches raw GitHub files at that commit. It verifies every SHA-256 digest before package import, loads from a fresh directory and checks each module path. A preloaded src package or a repeated loader invocation requires a runtime restart. For a later source revision, review the changes, update REVISION and EXPECTED together, document the new version and rerun validation. Branch updates alone do not change the loaded code.
+The Stage 4.6 source manifest targets [d4206436d9d787ef5d31ef9e7af412a3dca733e1](https://github.com/amitbe6120/chatbot/tree/d4206436d9d787ef5d31ef9e7af412a3dca733e1/EX8/src). The loader checks the original five files plus agent.py, agent_tools.py, conversation_context.py and grounding.py. It accepts matching local copies first, otherwise fetches raw GitHub files at that commit. It verifies every SHA-256 digest before package import, loads from a fresh directory and checks each module path. A preloaded src package or a repeated loader invocation requires a runtime restart. For a later source revision, review the changes, update REVISION and EXPECTED together, document the new version and rerun validation. Branch updates alone do not change the loaded code.
 
 ### Interface and initial live checks
 
@@ -276,4 +276,14 @@ The panel formats dates, order summaries, fees and focused profile answers. Last
 
 **Offline results** were 105 Python tests and 12 notebook checks passed. From EX8 with the pinned dependencies, run `python -B -m unittest discover -s tests -v` and repeat the notebook checks described above. All official [T1–T15 scenarios](tests.md) remain **Not Run**.
 
-**Live retest** — In a fresh runtime follow sections 1–7, then repeat the eight section 8 checks in order. Record answers, citations and Last turn codes. Keep checks 3 and 4 together, check the empty panel after reset and switch, and compare each order field with the supplied records. Stop before official testing.
+**Stage 4.4 retest procedure** — In a fresh runtime follow sections 1–7, then repeat the eight section 8 checks in order. Record answers, citations and Last turn codes. Keep checks 3 and 4 together, check the empty panel after reset and switch, and compare each order field with the supplied records. Stop before official testing.
+
+## Stage 4.6 · Policy retrieval after a topic change
+
+[Live answers, diagnostics and analysis](stage_4_6_validation.md) · [Complete request](prompts/11_live_retest_and_final_correction.md)
+
+The published agent resolved the three earlier failures. Test 2 returned all three expected orders, but its diagnostics were not saved. Test 5 safely withheld an answer without demonstrating retrieval. A model draft could reach citation validation before any policy lookup. The Stage 4.6 correction schedules one bounded search on recognized general policy, product or service questions when retrieval was skipped. It excludes earlier order context and reports limited evidence without inferring nonexistence. English topic matching remains heuristic.
+
+**Offline only.** All 117 existing checks and 14 new regressions passed. Run `python -B -m unittest discover -s tests -v` from EX8 for the 119 Python tests. The remaining 12 checks are in the support notebook. The notebook verifies all nine modules against the Stage 4.6 source commit. Do not bypass a hash mismatch.
+
+In a new Colab runtime repeat Tests 3–5 together and save Last turn diagnostics. A separate repeat of Test 2 can capture new diagnostic evidence. The official [T1–T15](tests.md) remain **Not Run**.
