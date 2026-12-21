@@ -2,6 +2,8 @@
 
 The bot will answer customer questions by retrieving Ferncastle Home policy passages and applying them to the signed-in customer's Supabase orders. The seed defines **2027-02-15** as the exercise date.
 
+**Stage 4.4 live retest pending.** The [validation report](stage_4_4_validation.md) separates the first live run from the offline corrections. The notebook loads the corrected source automatically.
+
 ## Stage 1 materials
 
 - [Ferncastle Home Policy](Ferncastle_Home_Policy.pdf) is the source for policy retrieval.
@@ -150,7 +152,7 @@ From EX8 with Python 3.10 or later, run `python3 -B -m unittest discover -s test
 
 [Task and constraints](prompts/06_langgraph_agent.md) · [Conversation and system prompt](src/agent.py) · [Tool wrappers](src/agent_tools.py) · [Offline graph tests](tests/test_agent.py)
 
-**Local implementation complete. Live agent validation is pending.** The seven live Stage 4.1 checks covered independent tools. The official [T1–T15 agent scenarios](tests.md) remain **Not Run**.
+**Local implementation complete. The initial live results are recorded under Stage 4.4.** The seven live Stage 4.1 checks covered independent tools. The official [T1–T15 agent scenarios](tests.md) remain **Not Run**.
 
 ### Architecture and conversation state
 
@@ -234,11 +236,11 @@ The new tests run the compiled graph with scripted replies and simulated service
 
 [Support notebook](Ferncastle_Support.ipynb) · [Integration request](prompts/09_colab_integration.md)
 
-**Offline integration verified. Live Colab agent testing remains pending.** The earlier seven live tool checks belong to Stage 4.1. No live chat results or official scenario grades are recorded here.
+**The published Stage 4.3 notebook ran in Colab.** All seven tool checks passed. The eight initial conversations had mixed results. See the [Stage 4.4 investigation](stage_4_4_validation.md).
 
 ### Open and run
 
-1. After publication, [open Ferncastle Support in Google Colab](https://colab.research.google.com/github/amitbe6120/chatbot/blob/exercise-8/EX8/Ferncastle_Support.ipynb). Before publication, use File → Upload notebook with the local updated notebook only. No manual uploads of Python files, PDFs or migrations are needed.
+1. [Open Ferncastle Support in Google Colab](https://colab.research.google.com/github/amitbe6120/chatbot/blob/exercise-8/EX8/Ferncastle_Support.ipynb). A fresh runtime downloads the pinned Python modules without manual uploads.
 2. Use a fresh CPU session. In the key sidebar enable notebook access only for OPENAI_API_KEY and SUPABASE_READER_DSN for the existing project. Environment variables work in local Jupyter. Never put credentials in a cell or chat.
 3. Read section 1 and execute sections 2–5 in order. Check dependency setup and the seven original PASS messages. The ranking check spends one embedding request. On FAIL, stop and follow section 9. Restart the session if Colab reports conflicting loaded dependencies.
 4. Run sections 6–7 to create a customer-bound Conversation and display the panel. Opening the panel does not send chat requests. Send can trigger multiple paid chat and embedding calls. The provider may receive selected customer facts. Use only fictional data.
@@ -248,13 +250,13 @@ The new tests run the compiled graph with scripted replies and simulated service
 
 The installer pins `psycopg[binary]==3.2.9`, `langgraph==1.0.10`, `langchain-openai==1.1.11`, `langchain-core==1.9.5` and `pydantic==2.14.4`. Pip resolves transitive dependencies normally. The panel uses standard ipywidgets inside the notebook without a public tunnel or web server. The installer retains Colab's bundled widgets and uses ipywidgets 8.1.7 when absent.
 
-The source manifest targets [commit c9a5baa76ae4be23d3841e209148e69a59703ddf](https://github.com/amitbe6120/chatbot/tree/c9a5baa76ae4be23d3841e209148e69a59703ddf/EX8/src). The loader checks the original five files plus agent.py, agent_tools.py, conversation_context.py and grounding.py. It accepts matching local copies first, otherwise fetches raw GitHub files at that commit. It verifies every SHA-256 digest before package import, loads from a fresh directory and checks each module path. A preloaded src package or a repeated loader invocation requires a runtime restart. For a later source revision, review the changes, update REVISION and EXPECTED together, document the new version and rerun validation. Branch updates alone do not change the loaded code.
+The Stage 4.4 source manifest targets [124057bcd6e04737a4bf1cf9bc81a4355af6aa52](https://github.com/amitbe6120/chatbot/tree/124057bcd6e04737a4bf1cf9bc81a4355af6aa52/EX8/src). The loader checks the original five files plus agent.py, agent_tools.py, conversation_context.py and grounding.py. It accepts matching local copies first, otherwise fetches raw GitHub files at that commit. It verifies every SHA-256 digest before package import, loads from a fresh directory and checks each module path. A preloaded src package or a repeated loader invocation requires a runtime restart. For a later source revision, review the changes, update REVISION and EXPECTED together, document the new version and rerun validation. Branch updates alone do not change the loaded code.
 
 ### Interface and initial live checks
 
 The fixture selector offers C-112 and C-106 for classroom testing only. It does not authenticate users. The application selects the identity outside the model. Send reuses one Conversation for follow-ups. Reset Conversation clears visible messages, the draft, audit and graph context for the same fixture. Switching fixtures discards the old conversation and creates a new one. Rerunning the display retires the previous panel. The shared reader still relies on application-level customer isolation.
 
-The panel shows the six latest exchanges, newest first. Text is escaped, line breaks and citations are preserved, and the fixture's full name is omitted from profile output. Expand Last turn to see allowlisted tool names and outcomes only. The interface does not display raw tool payloads or exception text.
+The panel shows the six latest exchanges, newest first. Text is escaped, line breaks and citations are preserved, and the fixture's full name is omitted from profile output. Expand Last turn for allowlisted tool outcomes and, in Stage 4.4, diagnostic codes. The interface does not display raw tool payloads or exception text.
 
 Select a sample to fill the input, then press Send to run just that check. Start with C-112. Ask about warranty, list owned orders, then ask about returning the sofa in FC-24096 and immediately follow up about delivery. Next test an unsupported pet insurance question and inaccessible FC-24001. Reset, ask about the delivery zone, switch to C-106 and request FC-24001 again. Verify the panel clears on both transitions. Check citations, current-turn facts, generic denials and tool outcomes manually. These eight checks are separate from [T1–T15](tests.md), which remain **Not Run**.
 
@@ -262,4 +264,16 @@ Select a sample to fill the input, then press Send to run just that check. Start
 
 The existing 87 automated tests and 12 notebook integration tests passed locally. To repeat only the notebook checks offline in an installed checkout, run section 3 from EX8, the class definitions in sections 6 and 7, and the offline checks cell in section 8. Skip reader validation, live initialization and display. The tests cover source tampering and reload, sample loading without submission, follow-up reuse, reset, isolation, unknown fixtures, input filtering, profile masking, escaped chat and restricted audits, failure handling and retired panels.
 
-A fresh temporary Python environment installed the pins and loaded the nine files from GitHub. A separate simulated walkthrough used the compiled graph, scripted replies and local fixtures to exercise the seven checks, order listing, switching and reset. No live OpenAI or Supabase requests were made. Actual Colab rendering, runtime-specific dependency conflicts, provider behavior and real retrieval quality through the interactive graph still need live inspection. The existing agent may abstain on ambiguous wording or unsupported calculations. There is no persistence or tracing.
+A fresh temporary Python environment installed the pins and loaded the nine files from GitHub. A separate simulated walkthrough used the compiled graph, scripted replies and local fixtures to exercise the seven checks, order listing, switching and reset. No live OpenAI or Supabase requests were made. Repeat the live checks with the corrected package after publication. The existing agent may abstain on ambiguous wording or unsupported calculations. There is no persistence or tracing.
+
+## Stage 4.4 · Live findings and offline corrections
+
+[Investigation and validation](stage_4_4_validation.md) · [Original request](prompts/10_live_agent_validation_and_corrections.md)
+
+The graph keeps a verified, unambiguous order reference even when the final answer fails. Every turn still starts with empty evidence. Status and delivery responses use owned records. A missing lookup on a simple final reply can trigger a bounded, customer-scoped request. Policy display labels are normalized before lookup. For a straightforward change-of-mind request, the graph can follow the retrieved counting reference and calculate the deadline from the matching table row and delivery date. Complex cases still require confirmation.
+
+The panel formats dates, order summaries, fees and focused profile answers. Last turn distinguishes invocation, rejected arguments, empty or unrelated data, blocked context and answer validation. A recorded passage alone cannot establish relevance. The report describes the limits of the table parser and the scripted service fixtures.
+
+**Offline results** were 105 Python tests and 12 notebook checks passed. From EX8 with the pinned dependencies, run `python -B -m unittest discover -s tests -v` and repeat the notebook checks described above. All official [T1–T15 scenarios](tests.md) remain **Not Run**.
+
+**Live retest** — In a fresh runtime follow sections 1–7, then repeat the eight section 8 checks in order. Record answers, citations and Last turn codes. Keep checks 3 and 4 together, check the empty panel after reset and switch, and compare each order field with the supplied records. Stop before official testing.
