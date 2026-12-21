@@ -399,3 +399,114 @@ class LiveRegressionTests(unittest.TestCase):
         agent = Conversation("C-112", model=Script(calls(DETAIL, SEARCH), ACCOUNT), max_calls=2)
         self.assertEqual(agent.ask(self.question), STOP)
         lookup.assert_not_called()
+
+
+class PolicyFallbackTests(unittest.TestCase):
+    """An early model draft is never evidence. All services are mocked."""
+    mock = ConversationTests.mock
+    setUp = ConversationTests.setUp
+    question = "Does Ferncastle sell pet insurance?"
+
+    def test_skipped_search_after_order(self):
+        for mode in ("policy", "account", "unsupported", "clarify"):
+            with self.subTest(mode=mode):
+                self.search.reset_mock()
+                agent = Conversation("C-112", model=Script(*FIRST, final(mode, "I cannot verify this.")))
+                agent.ask("Status of FC-12345?")
+                answer = agent.ask(self.question)
+                self.assertIn("couldn't find information about pet insurance", answer)
+                self.assertNotIn("§", answer)
+                self.assertFalse(agent._focus.orders)
+                self.assertIn(("grounding", "policy_fallback"), agent.last_diagnostics)
+                self.assertEqual(agent.last_audit, ("search_policy: ok",))
+                self.search.assert_called_once()
+                self.assertNotIn("FC-", str(self.search.call_args))
+                self.detail.assert_not_called()
+
+    def test_other_offerings(self):
+        for question in ("Do you offer piano moving?", "Can you provide interior design?"):
+            self.search.reset_mock()
+            agent = Conversation("C-112", model=Script(final("unsupported")))
+            answer = agent.ask(question)
+            self.assertIn("available policy", answer)
+            self.assertNotIn("not available", answer)
+            self.search.assert_called_once()
+
+    def test_fresh_grounded_reply(self):
+        model = Script(final("policy", "Lifetime coverage."), POLICY_REPLY)
+        agent = Conversation("C-112", model=model)
+        answer = agent.ask("Frame warranty?")
+        self.assertIn("§7.1", answer)
+        self.assertNotIn("Lifetime", str(agent._history))
+        self.assertEqual(len(model.prompts), 2)
+        self.search.assert_called_once()
+
+    def test_empty_results(self):
+        self.search.return_value = []
+        agent = Conversation("C-112", model=Script(final("policy", "Yes.")))
+        self.assertIn("couldn't find", agent.ask("What installation services are available?"))
+        self.assertIn(("search_policy", "empty"), agent.last_diagnostics)
+
+    def test_invalid_quotes_and_wrong_topics(self):
+        for evidence in (dict(EVIDENCE, section_id="99"), RETURN, dict(EVIDENCE, quote="Invented coverage.")):
+            agent = Conversation("C-112", model=Script(final("unsupported"), final("policy", "Covered.", evidence)))
+            self.assertEqual(agent.ask("Frame warranty?"), STOP)
+
+    def test_unrelated_citation_even_when_subject_present_elsewhere(self):
+        self.search.return_value.append(dict(section_id="9", content="Piano moving requires a quote."))
+        agent = Conversation("C-112", model=Script(final("unsupported"), POLICY_REPLY))
+        answer = agent.ask("Do you offer piano moving?")
+        self.assertNotIn("§7.1", answer)
+        self.assertNotIn("frame repairs", answer.lower())
+
+    def test_failed_fallback(self):
+        self.search.side_effect = RuntimeError("hidden fixture")
+        model = Script(final("account", "No."))
+        agent = Conversation("C-112", model=model)
+        self.assertEqual(agent.ask(self.question), STOP)
+        self.assertIn(("search_policy", "failed"), agent.last_diagnostics)
+        self.assertNotIn("hidden fixture", str((agent.last_diagnostics, agent._history, model.prompts)))
+        self.search.assert_called_once()
+
+    def test_no_repeated_search(self):
+        agent = Conversation("C-112", model=Script(final("policy", "Not sure."), calls(SEARCH)))
+        self.assertIn("couldn't find", agent.ask("Frame warranty?"))
+        self.search.assert_called_once()
+
+    def test_normal_success_needs_no_fallback(self):
+        agent = Conversation("C-112", model=Script(calls(SEARCH), POLICY_REPLY))
+        self.assertIn("§7.1", agent.ask("Frame warranty?"))
+        self.search.assert_called_once()
+        self.assertNotIn(("grounding", "policy_fallback"), agent.last_diagnostics)
+
+    def test_greetings_and_unrelated(self):
+        agent = Conversation("C-112", model=Script(final("policy", "Hi"), final("clarify")))
+        self.assertIn("Hello", agent.ask("Hi!"))
+        agent.ask("What is the capital of France?")
+        self.search.assert_not_called()
+
+    def test_topic_change_discards_unrelated_order_request(self):
+        agent = Conversation("C-106", model=Script(calls(DETAIL)))
+        self.assertIn("couldn't find", agent.ask(self.question))
+        self.detail.assert_not_called()
+        self.summary.assert_not_called()
+        self.profile.assert_not_called()
+        self.search.assert_called_once()
+
+    def test_no_private_fallback(self):
+        for question in ("Warranty for C-112?", "Products for a@example.org?", "password: [redacted]"):
+            agent = Conversation("C-106", model=Script(final("unsupported")))
+            agent.ask(question)
+        self.search.assert_not_called()
+
+    def test_fallback_respects_round_limit(self):
+        agent = Conversation("C-112", model=Script(final("unsupported")), max_rounds=1)
+        self.assertEqual(agent.ask(self.question), STOP)
+        self.assertIn(("model", "budget"), agent.last_diagnostics)
+        self.search.assert_not_called()
+
+    def test_wrong_service_passage(self):
+        agent = Conversation("C-112", model=Script(final("policy", "Unsure."), POLICY_REPLY))
+        answer = agent.ask("What installation services are available?")
+        self.assertNotIn("§7.1", answer)
+        self.assertIn("couldn't find", answer)

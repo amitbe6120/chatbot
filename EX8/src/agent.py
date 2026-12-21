@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .agent_tools import CredentialGuard, build_tools, serialize, section_number
 from .grounding import PRIVATE_SEARCH, Records, AmbiguousItem, topic_match, return_tables, return_window, warranty_sentence
-from .conversation_context import PERSONAL, Focus, Reference, Requirements, resolve, requirements
+from .conversation_context import RULE, PERSONAL, Focus, Reference, Requirements, resolve, requirements
 from .config import KEY, READER, secret
 
 
@@ -69,7 +69,7 @@ DIAGNOSTICS = {
     "answer": {"insufficient_evidence", "validation_rejected", "verified", "clarify",
                "unsupported", "unavailable", "order_verified", "window_verified"},
     "input": {"blocked"},
-    "grounding": {"missing_citation", "invalid_quote", "topic_mismatch", "record_mismatch",
+    "grounding": {"policy_fallback", "missing_citation", "invalid_quote", "topic_mismatch", "record_mismatch",
                   "mode_mismatch", "ambiguous"},
 }
 TOOL_EVENTS = {"invoked", "invalid_arguments", "failed", "empty", "unavailable",
@@ -96,15 +96,42 @@ def customer_reply(answer, diagnostics):
 
 
 def offering(question):
-    match = re.search(r"\b(?:sell|offer|provide) ([a-z]+(?: [a-z]+){0,3})\??$", question.strip(), re.I)
+    match = re.search(
+        r"\b(?:sell|offer|carry|stock|provide(?! (?:a|an|me|the)\b)|Ferncastle (?:provide|have)) "
+        r"([a-z]+(?: [a-z]+){0,4})[?.]?$", question.strip(), re.I)
     return match[1] if match else None
+
+
+def policy_query(state):
+    """Build a generic search from this topic only. Default policy mode also covers small talk."""
+    question, needs = state["question"], state["needs"]
+    if (not needs.policy or needs.order or needs.profile or PRIVATE_SEARCH.search(question)
+            or re.search(r"\b(?:email|address|phone|password|account|customer id)\b", question, re.I)):
+        return None
+    subject = offering(question)
+    topics = RULE.findall(question) + re.findall(
+        r"\b(?:products?|services?|catalog|delivery|shipping|installation|assembly|pickup|"
+        r"repairs?|financing|discounts?|availability|sofas?|frames?|mattresses|beds?|chairs?|tables?)\b",
+        question, re.I)
+    if subject:
+        return "Ferncastle products and services: " + subject
+    if topics:
+        return "Ferncastle " + " ".join(dict.fromkeys(word.lower() for word in topics))
+    return None
+
+
+def missing_offering(state):
+    subject = offering(state["question"])
+    return subject and not any(subject.lower() in _normalized(body).lower()
+                               for entries in state["sections"].values() for _, body in entries)
 
 
 def unsupported(state):
     subject = offering(state["question"])
     if subject:
         return f"I couldn't find information about {subject} in the available policy. Please check with customer care."
-    return UNSUPPORTED if "11" in state["sections"] else (
+    contact = any("contact us" in heading.lower() for heading, _ in state["sections"].get("11", []))
+    return UNSUPPORTED if contact else (
         "I couldn't find an answer in the available policy. Please check with customer care.")
 
 
@@ -151,6 +178,7 @@ class State(TypedDict):
     audit: list[str]
     contact_only: bool
     final: str
+    fallback_search: bool
     direct: bool
     followed_link: bool
     diagnostics: list[tuple[str, str]]
@@ -168,11 +196,8 @@ def _answer(state, raw):
             re.search(r"does not (?:address|mention|cover|contain)|no information|could not find",
                       reply.answer, re.I)):
         reply.mode = "unsupported"
-    subject = offering(state["question"])
-    if (subject and not state["needs"].order and not state["needs"].profile
-            and "search_policy" in state["policy_tools"]
-            and not any(subject.lower() in _normalized(body).lower()
-                        for entries in state["sections"].values() for _, body in entries)):
+    if ("search_policy" in state["policy_tools"] and not state["needs"].order
+            and not state["needs"].profile and missing_offering(state)):
         return unsupported(state)
     if reply.mode == "clarify":
         return CLARIFY
@@ -183,6 +208,8 @@ def _answer(state, raw):
             return STOP
         if "search_policy" not in state["policy_tools"] or not state["sections"]:
             return STOP
+        if state["fallback_search"]:
+            return unsupported(state)
         if "11" not in state["sections"]:
             return None  # Route through the same budgeted tool node for official contacts.
         return unsupported(state)
@@ -197,7 +224,7 @@ def _answer(state, raw):
     question = state["question"]
     if needs.policy and not reply.evidence:
         state["diagnostics"].append(("grounding", "missing_citation"))
-        return STOP
+        return unsupported(state) if state["fallback_search"] else STOP
     if not needs.policy and (reply.evidence or reply.mode in ("policy", "both")):
         state["diagnostics"].append(("grounding", "mode_mismatch"))
         return STOP
@@ -227,6 +254,17 @@ def _answer(state, raw):
     if citations and not topic_match(question + " " + ref.topic, " ".join(sources)):
         state["diagnostics"].append(("grounding", "topic_mismatch"))
         return STOP
+    subject = offering(question)
+    if not needs.order and not needs.profile:
+        cited = " ".join(sources).lower()
+        if subject and subject.lower() not in cited:
+            return unsupported(state)
+        if state["fallback_search"] and not subject:
+            # Provenance alone cannot make an unrelated passage relevant.
+            topics = policy_query(state).lower().split()[1:]
+            topics = [word for word in topics if word not in {"policy", "services", "products"}]
+            if topics and not any(word.removesuffix("s") in cited for word in topics):
+                return unsupported(state)
     if not facts:
         # Never use a model's generic label as authorization to relay personal claims.
         if PERSONAL.search(text) or re.search(
@@ -325,16 +363,33 @@ class Conversation:
                PRIVATE_SEARCH.search(str(call["args"].get("query", ""))) for call in response.tool_calls):
             state["diagnostics"].append(("search_policy", "blocked"))
             return {"final": STOP}
-        if not response.tool_calls:
+        if re.fullmatch(r"\s*(?:hi|hello|hey|good (?:morning|afternoon|evening))[!.? ]*", state["question"], re.I):
+            return {"final": "Hello! How can I help you with Ferncastle today?"}
+        query = policy_query(state)
+        unrelated = query and any(call["name"] in {"get_order_details", "get_my_orders", "get_customer_profile"}
+                                  for call in response.tool_calls)
+        attempted = any(isinstance(m, ToolMessage) and m.name in POLICY for m in messages)
+        if unrelated and attempted:
+            return {"final": STOP}
+        if state["fallback_search"] and any(call["name"] == "search_policy" for call in response.tool_calls):
+            return {"final": unsupported(state)}
+        if unrelated or not response.tool_calls:
             try:
-                if self._guard.blocked(json.loads(response.content)):
+                if not unrelated and self._guard.blocked(json.loads(response.content)):
                     state["diagnostics"].append(("model", "blocked"))
                     return {"final": STOP}
                 result = verified_fact(state)
                 if result:
                     state["diagnostics"].append(("answer", "order_verified"))
                     return {"final": result, "next_focus": state["next_focus"]}
-                if simple_order(state) and not state["calls"]:
+                if query and not attempted:
+                    # Discard the premature draft. Only a new reply can cite the fetched evidence.
+                    state["fallback_search"] = True
+                    state["diagnostics"].append(("grounding", "policy_fallback"))
+                    response = AIMessage(content="", tool_calls=[
+                        {"name": "search_policy", "args": {"query": query}, "id": "policy_fallback"}
+                    ])
+                elif simple_order(state) and not state["calls"]:
                     state["direct"] = True
                     response = AIMessage(content="", tool_calls=[
                         {"name": "get_order_details", "args": {"order_id": ref.orders[0]}, "id": "order"}
@@ -425,7 +480,11 @@ class Conversation:
                 payload = '{"error":"Tool unavailable. Do not infer missing facts."}'
             messages.append(ToolMessage(content=payload, tool_call_id=call["id"], name=name))
         state["messages"] = messages
-        if state["direct"]:
+        if state["fallback_search"] and "search_policy" in state["failed"]:
+            state["final"] = STOP
+        elif state["fallback_search"] and (not state["sections"] or missing_offering(state)):
+            state["final"] = unsupported(state)
+        elif state["direct"]:
             state["final"] = verified_fact(state) or STOP
         elif state["contact_only"]:
             state["final"] = unsupported(state)
@@ -465,8 +524,8 @@ class Conversation:
             self._focus = Focus()
         state = State(messages=[*self._history, human], question=question, calls=0, rounds=0,
                       failed=set(), policy_tools=set(), records=Records(), reference=ref, needs=needs,
-                      next_focus=Focus(), sections={}, audit=[], diagnostics=[], direct=False, followed_link=False,
-                      contact_only=False, final="")
+                      next_focus=Focus(), sections={}, audit=[], diagnostics=[], fallback_search=False,
+                      direct=False, followed_link=False, contact_only=False, final="")
         try:
             with tracing_context(enabled=False):
                 result = self._graph.invoke(state, {"recursion_limit": 2 * self._rounds + 2})
