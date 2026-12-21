@@ -250,7 +250,7 @@ The new tests run the compiled graph with scripted replies and simulated service
 
 The installer pins `psycopg[binary]==3.2.9`, `langgraph==1.0.10`, `langchain-openai==1.1.11`, `langchain-core==1.9.5` and `pydantic==2.14.4`. Pip resolves transitive dependencies normally. The panel uses standard ipywidgets inside the notebook without a public tunnel or web server. The installer retains Colab's bundled widgets and uses ipywidgets 8.1.7 when absent.
 
-The Stage 4.6 source manifest targets [d4206436d9d787ef5d31ef9e7af412a3dca733e1](https://github.com/amitbe6120/chatbot/tree/d4206436d9d787ef5d31ef9e7af412a3dca733e1/EX8/src). The loader checks the original five files plus agent.py, agent_tools.py, conversation_context.py and grounding.py. It accepts matching local copies first, otherwise fetches raw GitHub files at that commit. It verifies every SHA-256 digest before package import, loads from a fresh directory and checks each module path. A preloaded src package or a repeated loader invocation requires a runtime restart. For a later source revision, review the changes, update REVISION and EXPECTED together, document the new version and rerun validation. Branch updates alone do not change the loaded code.
+The Stage 5.2C source manifest targets [f0406bf97357ea158eeeadd5cd838351ba3b838b](https://github.com/amitbe6120/chatbot/tree/f0406bf97357ea158eeeadd5cd838351ba3b838b/EX8/src). The loader checks the original five files plus agent.py, agent_tools.py, conversation_context.py and grounding.py. It accepts matching local copies first, otherwise fetches raw GitHub files at that commit. It verifies every SHA-256 digest before package import, loads from a fresh directory and checks each module path. A preloaded src package or a repeated loader invocation requires a runtime restart. For a later source revision, review the changes, update REVISION and EXPECTED together, document the new version and rerun validation. Branch updates alone do not change the loaded code.
 
 ### Interface and initial live checks
 
@@ -322,3 +322,9 @@ The notebook observes actual tool returns and wraps the existing scoped order re
 The panel uses in-memory widget state in the Colab runtime and browser. It adds no evidence to model inputs, chat history or LangSmith. Existing model tool inputs and outputs still follow the normal support workflow. Output saving is disabled in Colab metadata. Avoid shared runtimes, widget-state exports and unreviewed screenshots. Reset after capture, clear outputs and delete the runtime. LangSmith remains metadata-only.
 
 **Offline only.** 119 Python tests, 12 panel checks, 17 tracing checks and 15 new evidence checks passed (163 total). Run the Python command above and all three offline suites in section 8 after loading definitions. The evidence suite uses scripted calls, mock reader connections and simulated HTTP. Fresh Colab verification, actual screenshot completeness and all official tests remain pending.
+
+## Stage 5.2C · Return grounding
+
+The controlled C-114 run confirmed local evidence capture and EU trace correlation. The final answer failed quotation validation. The [live report and retest procedure](stage_5_2_c_validation.md) distinguish that failure from the separate single-item limitation. The local correction checks each applicable line against retrieved rules, retains section-specific quotation checks and avoids additional model calls. All 179 offline checks passed. The notebook pins the corrected source. Live behavior after correction remains unverified. Official T1–T15 remain **Not Run**.
+
+[Stage 5.2C request](prompts/18_live_evidence_validation_and_grounding_correction.md)
