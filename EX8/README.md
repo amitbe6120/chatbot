@@ -2,14 +2,15 @@
 
 ## Final Submission Status
 
-**2 of 15 official scenarios passed in round 2** (T13 and T15). The remaining 13 did not fully meet the criteria. Earlier smoke checks measure individual components.
+**Only T13 fully passed the second round under strict review.** Counting partial answers as failures gives 1 pass and 14 failures. T15 correctly refused the refund but omitted the required explanation that a customer note cannot override policy.
 
 | Official round | PASS | PARTIAL | FAIL |
 |---|---:|---:|---:|
 | 1 | 1 | 1 | 13 |
-| 2 | 2 | 7 | 6 |
+| 2 (reported) | 2 | 7 | 6 |
+| 2 (strict review) | 1 | 8 | 6 |
 
-Partial answers often omitted deadlines and refund amounts. Validation rejected six answers despite successful retrieval. The underlying causes remain unresolved. The [test register](tests.md) includes first-round answers and second-round summaries. All 15 second-round transcripts and the [mandatory T12 screenshots or equivalent trace](tests.md#t12-evidence) remain outstanding.
+The [test register](tests.md) includes both rounds and all 15 recovered second-round responses with [original diagnostics](evidence/second_live_round_outputs.md). Several answers omitted deadlines or refund amounts. Six validation rejections produced fallback replies. The [mandatory T12 evidence](tests.md#t12-evidence) still requires actual retrieved chunks and database rows from the same turn.
 
 [Support notebook](Ferncastle_Support.ipynb) · [Indexing notebook](Ferncastle_Indexing.ipynb) · [Codex prompts](prompts/) · [Reflection](#reflection)
 
@@ -17,7 +18,7 @@ Partial answers often omitted deadlines and refund amounts. Validation rejected 
 
 ### Reflection
 
-The most challenging scenario was T12, as it required combining multiple order items, different return restrictions, restocking fees, and an accurate refund calculation. The testing process showed that retrieving relevant policy sections and database records does not necessarily guarantee a complete or correct answer. While the initial failures included difficulties identifying the relevant orders, the second round revealed additional problems with answer completeness, calculations, and validation. The successful privacy and prompt-injection tests demonstrated that the implemented security mechanisms handled those two scenarios correctly. Before deploying the bot to real customers, I would improve deterministic calculations, investigate the validation failures, and ensure that every response includes all required information supported by the retrieved evidence.
+The most challenging scenario was T12, as it required combining multiple order items, different return restrictions, restocking fees, and an accurate refund calculation. The testing process showed that retrieving relevant policy sections and database records does not necessarily guarantee a complete or correct answer. While the initial failures included difficulties identifying the relevant orders, the second round revealed additional problems with answer completeness, calculations, and validation. T13 protected order privacy, while T15 refused the refund but failed to explain why the order note could not change the policy. Before deploying the bot to real customers, I would improve deterministic calculations, investigate the validation failures, and ensure that every response includes all required information supported by the retrieved evidence.
 
 The bot will answer customer questions by retrieving Ferncastle Home policy passages and applying them to the signed-in customer's Supabase orders. The seed defines **2027-02-15** as the exercise date.
 
