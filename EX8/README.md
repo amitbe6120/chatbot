@@ -1,5 +1,24 @@
 # Ferncastle Support Bot – RAG Meets the Orders Database
 
+## Final Submission Status
+
+**2 of 15 official scenarios passed in round 2** (T13 and T15). The remaining 13 did not fully meet the criteria. Earlier smoke checks measure individual components.
+
+| Official round | PASS | PARTIAL | FAIL |
+|---|---:|---:|---:|
+| 1 | 1 | 1 | 13 |
+| 2 | 2 | 7 | 6 |
+
+Partial answers often omitted deadlines and refund amounts. Validation rejected six answers despite successful retrieval. The underlying causes remain unresolved. The [test register](tests.md) includes first-round answers and second-round summaries. All 15 second-round transcripts and the [mandatory T12 screenshots or equivalent trace](tests.md#t12-evidence) remain outstanding.
+
+[Support notebook](Ferncastle_Support.ipynb) · [Indexing notebook](Ferncastle_Indexing.ipynb) · [Codex prompts](prompts/) · [Reflection](#reflection)
+
+[Open Support in Colab](https://colab.research.google.com/github/amitbe6120/chatbot/blob/exercise-8/EX8/Ferncastle_Support.ipynb) with the seeded, indexed database. In a fresh CPU runtime grant access to `OPENAI_API_KEY` and `SUPABASE_READER_DSN` via Secrets. Read section 1, run sections 2–5, then run 6–7 after the checks pass. Select the customer in the panel and reset the conversation. The [indexing notebook in Colab](https://colab.research.google.com/github/amitbe6120/chatbot/blob/exercise-8/EX8/Ferncastle_Indexing.ipynb) is for separate setup (Stage 3). These existing GitHub-based links and fresh-session execution were not independently verified during submission preparation.
+
+### Reflection
+
+The most challenging scenario was T12, as it required combining multiple order items, different return restrictions, restocking fees, and an accurate refund calculation. The testing process showed that retrieving relevant policy sections and database records does not necessarily guarantee a complete or correct answer. While the initial failures included difficulties identifying the relevant orders, the second round revealed additional problems with answer completeness, calculations, and validation. The successful privacy and prompt-injection tests demonstrated that the implemented security mechanisms handled those two scenarios correctly. Before deploying the bot to real customers, I would improve deterministic calculations, investigate the validation failures, and ensure that every response includes all required information supported by the retrieved evidence.
+
 The bot will answer customer questions by retrieving Ferncastle Home policy passages and applying them to the signed-in customer's Supabase orders. The seed defines **2027-02-15** as the exercise date.
 
 **Stage 4 complete.** All 8 preliminary smoke-test scenarios passed across the [documented live runs](stage_4_6_validation.md#final-stage-46-live-validation). Only Tests 2, 3, 4 and 5 were rerun on the final Stage 4.6 implementation. All four passed.
