@@ -10,7 +10,11 @@
 | 2 (reported) | 2 | 7 | 6 |
 | 2 (strict review) | 1 | 8 | 6 |
 
-The [test register](tests.md) includes both rounds and all 15 recovered second-round responses with [original diagnostics](evidence/second_live_round_outputs.md). Several answers omitted deadlines or refund amounts. Six validation rejections produced fallback replies. The [mandatory T12 evidence](tests.md#t12-evidence) still requires actual retrieved chunks and database rows from the same turn.
+The [test register](tests.md) includes both rounds and all 15 recovered second-round responses with [original diagnostics](evidence/second_live_round_outputs.md). Several answers omitted deadlines or refund amounts. Six validation rejections produced fallback replies. The [T12 capture](tests.md#t12-evidence) includes the actual policy text and database rows. T12 remains PARTIAL because the reply omitted the deadline and refund amount.
+
+**T12 retrieval evidence** · [Rendered PDF](evidence/T12_round2_retrieval.pdf) · [Original DOCX](evidence/T12_round2_retrieval.docx) · [Complete JSON](evidence/T12_round2_retrieval.json)
+
+The PDF renders the recovered round 2 capture. The recorded turn matches the accepted trace ID. No live screenshot or independent LangSmith dashboard review is claimed.
 
 [Support notebook](Ferncastle_Support.ipynb) · [Indexing notebook](Ferncastle_Indexing.ipynb) · [Codex prompts](prompts/) · [Reflection](#reflection)
 

@@ -24,7 +24,11 @@ Each attempt below reproduces the displayed response and diagnostics from the [o
 
 **Recovered for [T12 attempt 2](#t12--c-111)** — full response, citations, tool outcomes, validation status and accepted LangSmith ID `39e8a3ff-8495-4b99-a96d-48fa510629d9`.
 
-**Mandatory evidence outstanding.** The log contains neither the retrieved policy chunk text nor the database row payloads. From the original saved turn, capture **Retrieval evidence** with the actual policy chunks (section IDs and text) and the actual database rows (columns and values). Include the same turn ID across screenshots, exclude credentials and link the images here. See the [capture guide](stage_5_2_test_plan.md). If that turn was lost, leave the gap explicit. Expected records cannot establish what the agent read.
+[Rendered PDF](evidence/T12_round2_retrieval.pdf) · [Original DOCX](evidence/T12_round2_retrieval.docx) · [Complete JSON](evidence/T12_round2_retrieval.json)
+
+The PDF renders the original C-111 capture. Pages 1–5 show five ranked results with similarity scores and seven direct section results, including repeats. All 12 entries carry the SHA-256 of the supplied policy PDF. Page 6 shows four orders and one customer profile. Page 7 shows all three order-item rows for FC-24236. The JSON preserves all seven calls in execution order.
+
+The captured turn ID matches the accepted trace ID above. The PDF is a reconstruction of the display from captured data, not a live screenshot. The LangSmith dashboard was not independently inspected. **T12 remains PARTIAL** because the reply omitted the March 7 deadline and $480.65 refund.
 
 ## T1 · C-113
 
@@ -850,7 +854,7 @@ Diagnostics: grounding ambiguous; answer validation_rejected.
 
 The response did not supply the required decision or facts listed above.
 
-Successful T12 retrieval screenshots are still required. Capture the actual chunks and projected rows from the same retest turn before resetting.
+See [T12 evidence](#t12-evidence) for the second attempt.
 
 ### Attempt 2 · PARTIAL
 
